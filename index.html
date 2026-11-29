@@ -152,6 +152,14 @@
     <div class="list" id="catManager"></div>
     <button class="btn wide" id="catAdd">＋ 新增分类</button>
 
+    <h2 class="h">表情包</h2>
+    <div class="list">
+      <div class="row tap" data-sticker-toggle="1">
+        <span class="row-main"><b>随机贴纸</b><em>页面右下角，每次打开随机换一张</em></span>
+        <span class="row-time" id="stickerState">开</span>
+      </div>
+    </div>
+
     <h2 class="h">清空</h2>
     <button class="btn danger wide" id="clearAll">清空所有记录</button>
 
@@ -166,6 +174,8 @@
     <button class="tab" data-view="data">数据<i class="badge" id="tabBadge" hidden></i></button>
   </nav>
 </div>
+
+<div class="mascot" id="mascot" aria-hidden="true"></div>
 
 <div id="sheet" class="sheet"></div>
 <div id="toast" class="toast"></div>

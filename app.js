@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.4';
+  var APP_VERSION = 'v0.5.4';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '学习/工作', color: '#3b82f6' },
@@ -76,8 +76,9 @@
 
   function blankDB() {
     return {
-      v: 3, cats: DEFAULT_CATS.slice(), events: [],
+      v: 4, cats: DEFAULT_CATS.slice(), events: [],
       policies: [], checks: {}, courses: [], mistakes: [],
+      settings: {},
       created: Date.now()
     };
   }
@@ -97,6 +98,7 @@
       if (!p.checks) { p.checks = {}; }
       if (!p.courses) { p.courses = []; }
       if (!p.mistakes) { p.mistakes = []; }
+      if (!p.settings) { p.settings = {}; }
       return p;
     } catch (e) {
       return blankDB();
@@ -192,10 +194,16 @@
   function startState(catId) {
     var now = Date.now();
     var last = db.events.length ? db.events[db.events.length - 1] : null;
-    if (last && last.cat === catId && now - last.t < 60000) {
-      toast('已经在「' + catOf(catId).name + '」里了');
+
+    // 连着点同一个：两分钟内再点一次 = 撤销刚才那一下
+    if (last && last.cat === catId && now - last.t < 120000) {
+      db.events.pop();
+      saveNow();
+      renderAll();
+      toast('撤销了刚才那一下');
       return;
     }
+
     var t = now;
     // 保证严格递增，避免同一毫秒的两次切换产生零长度片段
     if (last && t <= last.t) { t = last.t + 1000; }
@@ -536,6 +544,97 @@
     }
     $('polList').innerHTML = h;
     $('polSummary').textContent = active ? ('今天 ' + done + ' / ' + active + ' 达成') : '还没有生效的国策';
+  }
+
+  /* ---------------- 随机贴纸 ---------------- */
+
+  var STICKER_COUNT = 98;
+  var warmStarted = false;
+
+  // 文件名是连续的 s000.gif … s097.gif，直接算出来，不需要清单文件
+  function stickerList() {
+    if (window.STICKERS && window.STICKERS.length) { return window.STICKERS; }
+    var out = [];
+    for (var i = 0; i < STICKER_COUNT; i++) {
+      var n = '' + i;
+      while (n.length < 3) { n = '0' + n; }
+      out.push('s' + n + '.gif');
+    }
+    return out;
+  }
+
+  function stickersOn() {
+    return !(db.settings && db.settings.stickers === false);
+  }
+
+  function applyChrome() {
+    var s = db ? stickersOn() : false;
+    document.body.className = s ? 'show-sticker' : '';
+  }
+
+  function pickSticker(tries) {
+    var box = $('mascot');
+    if (!box) { return; }
+    var list = stickerList();
+    if (!stickersOn() || !list.length) {
+      box.innerHTML = '';
+      box.removeAttribute('data-sticker');
+      return;
+    }
+    var cur = box.getAttribute('data-sticker') || '';
+    var next = cur;
+    var guard = 0;
+    while (next === cur && guard++ < 12) {
+      next = list[Math.floor(Math.random() * list.length)];
+    }
+    var img = new Image();
+    img.alt = '';
+    // 只有真的加载成功了才开始预热，免得贴纸没传上去时白跑 98 个请求
+    img.onload = function () {
+      if (!warmStarted) {
+        warmStarted = true;
+        warmStickers();
+      }
+    };
+    img.onerror = function () {
+      box.removeAttribute('data-sticker');
+      box.innerHTML = '';
+      // 没传上去的那张就换一张，最多试三次
+      if ((tries || 0) < 3) {
+        setTimeout(function () { pickSticker((tries || 0) + 1); }, 60);
+      }
+    };
+    img.src = 'stickers/' + next;
+    box.setAttribute('data-sticker', next);
+    box.innerHTML = '';
+    box.appendChild(img);
+  }
+
+  // 联网时慢慢把表情包都过一遍，让离线也能随机到
+  function warmStickers() {
+    var list = stickerList();
+    if (!list.length || !navigator.onLine) { return; }
+    var i = 0;
+    function step() {
+      if (i >= list.length) { return; }
+      var src = 'stickers/' + list[i++];
+      fetch(src).then(function () {
+        setTimeout(step, 100);
+      }).catch(function () {
+        setTimeout(step, 800);
+      });
+    }
+    setTimeout(step, 3000);
+  }
+
+  function setStickers(on) {
+    if (!db.settings) { db.settings = {}; }
+    db.settings.stickers = on;
+    saveNow();
+    applyChrome();
+    pickSticker();
+    renderData();
+    toast(on ? '贴纸开着' : '贴纸关掉了');
   }
 
   /* ---------------- 课程库 ---------------- */
@@ -1181,6 +1280,9 @@
     } else {
       bar.hidden = true;
     }
+
+    var stt = $('stickerState');
+    if (stt) { stt.textContent = stickersOn() ? '开' : '关'; }
   }
 
   /* ---------------- 面板 ---------------- */
@@ -1607,6 +1709,9 @@
       hit = t.closest('[data-course]');
       if (hit) { attachCourse(hit.getAttribute('data-course')); return; }
 
+      hit = t.closest('[data-sticker-toggle]');
+      if (hit) { setStickers(!stickersOn()); return; }
+
       hit = t.closest('[data-courserow]');
       if (hit) {
         var kc = findCourse(hit.getAttribute('data-courserow'));
@@ -1747,6 +1852,12 @@
     if (!db.checks) { db.checks = {}; }
     if (!db.courses) { db.courses = []; }
     if (!db.mistakes) { db.mistakes = []; }
+    if (!db.settings) { db.settings = {}; }
+
+    var mb = $('mascot');
+    if (mb) { mb.innerHTML = ''; }
+    applyChrome();
+    pickSticker();
 
     bind();
     renderAll();

@@ -3,7 +3,7 @@
  * 这样以后更新，只要联网打开一次就是最新，不会再被旧缓存卡住。
  * 每次发版只需把 CACHE 的版本号加一。
  */
-var CACHE = 'kedu-v5';
+var CACHE = 'kedu-v10';
 
 var ASSETS = [
   './',
@@ -19,7 +19,10 @@ var ASSETS = [
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE).then(function (c) {
-      return c.addAll(ASSETS).catch(function () { /* 个别文件失败不影响安装 */ });
+      // 逐个加，缺一个不影响其它
+      return Promise.all(ASSETS.map(function (u) {
+        return c.add(u).catch(function () { return null; });
+      }));
     }).then(function () {
       return self.skipWaiting();
     })
