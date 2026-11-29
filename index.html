@@ -51,6 +51,19 @@
 
   <!-- 记录 -->
   <section id="view-log" class="view">
+    <div class="trend">
+      <div class="trend-head">
+        <span>最近</span>
+        <div class="seg-tabs" id="trendRange">
+          <button data-range="7" class="on">7 天</button>
+          <button data-range="30">30 天</button>
+        </div>
+      </div>
+      <div class="trend-chart" id="trendChart"></div>
+      <div class="trend-legend" id="trendLegend"></div>
+      <div class="trend-stats" id="trendStats"></div>
+    </div>
+
     <div class="datebar">
       <button class="datebtn" id="logPrev">‹</button>
       <div class="date-main">
@@ -77,6 +90,8 @@
 
   <!-- 数据 -->
   <section id="view-data" class="view">
+    <div class="warnbar" id="backupBar" hidden></div>
+
     <h2 class="h">概览</h2>
     <div class="stats">
       <div><span id="statCount">—</span><em>记录条数</em></div>
@@ -104,6 +119,11 @@
     <h2 class="h">装到桌面</h2>
     <p class="hint">用 Safari 打开本页 → 点底部「分享」→「添加到主屏幕」。从桌面图标进入后即可断网使用。</p>
 
+    <h2 class="h">分类</h2>
+    <p class="hint">点一条可以改名、换色、排序。用不上的归档就好，历史记录不会丢。</p>
+    <div class="list" id="catManager"></div>
+    <button class="btn wide" id="catAdd">＋ 新增分类</button>
+
     <h2 class="h">清空</h2>
     <button class="btn danger wide" id="clearAll">清空所有记录</button>
 
@@ -114,7 +134,7 @@
     <button class="tab on" data-view="today">今天</button>
     <button class="tab" data-view="log">记录</button>
     <button class="tab" data-view="policy">国策</button>
-    <button class="tab" data-view="data">数据</button>
+    <button class="tab" data-view="data">数据<i class="badge" id="tabBadge" hidden></i></button>
   </nav>
 </div>
 

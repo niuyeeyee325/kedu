@@ -288,6 +288,37 @@
     return out;
   }
 
+  /* 最近 N 天每天的总量，用于趋势图 */
+  function dailyTotals(events, endDayTs, days, now) {
+    if (typeof now !== 'number') { now = Date.now(); }
+    var out = [];
+    for (var i = days - 1; i >= 0; i--) {
+      var day = startOfDay(addDays(endDayTs, -i));
+      var segs = segmentsForDay(events, day, Math.max(now, day));
+      var sum = summarize(segs);
+      out.push({ day: day, by: sum.by, total: sum.total });
+    }
+    return out;
+  }
+
+  /* 连续有记录的天数：当天有「新记的一笔」才算。
+   * 今天还没记不算断（昨天之前连续多少天就报多少天）。
+   */
+  function recordedStreak(events, todayTs) {
+    var marked = {};
+    for (var i = 0; i < events.length; i++) {
+      marked[dayKey(events[i].t)] = 1;
+    }
+    var n = 0;
+    for (var k = 0; k < 400; k++) {
+      var day = startOfDay(addDays(todayTs, -k));
+      if (marked[dayKey(day)]) { n++; }
+      else if (k === 0) { continue; }
+      else { break; }
+    }
+    return n;
+  }
+
   return {
     MIN: MIN,
     DAY: DAY,
@@ -309,6 +340,8 @@
     dayKey: dayKey,
     policyStatus: policyStatus,
     buildTree: buildTree,
-    descendantsOf: descendantsOf
+    descendantsOf: descendantsOf,
+    dailyTotals: dailyTotals,
+    recordedStreak: recordedStreak
   };
 });

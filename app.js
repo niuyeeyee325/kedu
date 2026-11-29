@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.2';
+  var APP_VERSION = 'v0.3';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '学习/工作', color: '#3b82f6' },
@@ -41,6 +41,8 @@
   var logDay = C.startOfDay(Date.now());
   var sheet = null;
   var polSheet = null;
+  var catSheet = null;
+  var trendRange = 7;
   var gapSkipFor = '';
   var renderedDay = 0;
   var tickTimer = 0;
@@ -376,9 +378,70 @@
     if (nl) { nl.style.left = ((Date.now() - C.startOfDay(Date.now())) / DAY * 100).toFixed(3) + '%'; }
   }
 
+  /* ---------------- 渲染：趋势 ---------------- */
+
+  function renderTrend() {
+    var now = Date.now();
+    var today = C.startOfDay(now);
+    var days = C.dailyTotals(db.events, today, trendRange, now);
+    var i, j;
+
+    var max = 4 * 3600000;
+    for (i = 0; i < days.length; i++) { if (days[i].total > max) { max = days[i].total; } }
+
+    var H = 108;
+    var cols = '';
+    var cats = db.cats;
+    for (i = 0; i < days.length; i++) {
+      var d = days[i];
+      var stack = '';
+      for (j = 0; j < cats.length; j++) {
+        var ms = d.by[cats[j].id] || 0;
+        if (ms <= 0) { continue; }
+        var hh = Math.max(2, ms / max * H);
+        stack += '<i style="height:' + hh.toFixed(1) + 'px;background:' + cats[j].color + '"></i>';
+      }
+      var showLab = trendRange <= 7 || (i % 5 === 0) || i === days.length - 1;
+      var lab = showLab ? String(new Date(d.day).getDate()) : '';
+      cols += '<div class="tcol' + (d.day === today ? ' today' : '') + '" data-day="' + d.day + '">' +
+                '<div class="tstack">' + stack + '</div>' +
+                '<span class="tlab">' + lab + '</span>' +
+              '</div>';
+    }
+    $('trendChart').innerHTML = cols;
+
+    var legend = '';
+    for (j = 0; j < cats.length; j++) {
+      var used = 0;
+      for (i = 0; i < days.length; i++) { used += days[i].by[cats[j].id] || 0; }
+      if (used <= 0) { continue; }
+      legend += '<span class="lg"><i style="background:' + cats[j].color + '"></i>' + esc(cats[j].name) + '</span>';
+    }
+    $('trendLegend').innerHTML = legend;
+
+    var sumStudy = 0, sumVideo = 0, recorded = 0;
+    for (i = 0; i < days.length; i++) {
+      sumStudy += days[i].by.study || 0;
+      sumVideo += days[i].by.video || 0;
+      if (days[i].total > 60000) { recorded++; }
+    }
+    var st = '';
+    st += '<div><b>' + C.fmtDur(sumStudy / days.length) + '</b><em>日均学习</em></div>';
+    st += '<div><b>' + C.fmtDur(sumVideo / days.length) + '</b><em>日均视频</em></div>';
+    st += '<div><b>' + recorded + '/' + days.length + '</b><em>有记录的天</em></div>';
+    st += '<div><b>' + C.recordedStreak(db.events, today) + ' 天</b><em>连续记录</em></div>';
+    $('trendStats').innerHTML = st;
+
+    var rbs = document.querySelectorAll('#trendRange button');
+    for (i = 0; i < rbs.length; i++) {
+      rbs[i].className = (parseInt(rbs[i].getAttribute('data-range'), 10) === trendRange) ? 'on' : '';
+    }
+  }
+
   /* ---------------- 渲染：记录 ---------------- */
 
   function renderLog() {
+    renderTrend();
     var isToday = logDay === C.startOfDay(Date.now());
     $('logDate').textContent = C.fmtDateFull(logDay);
     $('logTodayBtn').hidden = isToday;
@@ -464,6 +527,205 @@
     $('polSummary').textContent = active ? ('今天 ' + done + ' / ' + active + ' 达成') : '还没有生效的国策';
   }
 
+  /* ---------------- 分类管理 ---------------- */
+
+  var CAT_COLORS = ['#3b82f6', '#f97316', '#8b5cf6', '#14b8a6', '#94a3b8',
+                    '#475569', '#ef4444', '#eab308', '#0ea5e9', '#ec4899'];
+
+  function catUsage() {
+    var m = {};
+    for (var i = 0; i < db.events.length; i++) {
+      var k = db.events[i].cat;
+      m[k] = (m[k] || 0) + 1;
+    }
+    return m;
+  }
+
+  function renderCatManager() {
+    var use = catUsage();
+    var h = '';
+    for (var i = 0; i < db.cats.length; i++) {
+      var c = db.cats[i];
+      var n = use[c.id] || 0;
+      h += '<div class="row tap' + (c.archived ? ' dim' : '') + '" data-catrow="' + esc(c.id) + '">' +
+             '<span class="dot" style="background:' + c.color + '"></span>' +
+             '<span class="row-main"><b>' + esc(c.name) + '</b>' +
+             '<em>' + (c.archived ? '已归档 · ' : '') + n + ' 条记录</em></span>' +
+             '<span class="row-time">›</span>' +
+           '</div>';
+    }
+    $('catManager').innerHTML = h || '<div class="empty">还没有分类</div>';
+  }
+
+  function openCatSheet(c) {
+    var isNew = !c;
+    var cur = c || { id: '', name: '', color: CAT_COLORS[db.cats.length % CAT_COLORS.length], archived: false };
+    catSheet = { mode: isNew ? 'new' : 'edit', oldId: cur.id, color: cur.color || CAT_COLORS[0] };
+
+    var sw = '';
+    for (var i = 0; i < CAT_COLORS.length; i++) {
+      sw += '<button class="swatch' + (CAT_COLORS[i] === catSheet.color ? ' on' : '') +
+            '" data-color="' + CAT_COLORS[i] + '" style="background:' + CAT_COLORS[i] + '"></button>';
+    }
+
+    var use = catUsage();
+    var n = isNew ? 0 : (use[cur.id] || 0);
+    var idx = -1;
+    for (var j = 0; j < db.cats.length; j++) {
+      if (db.cats[j].id === cur.id) { idx = j; }
+    }
+
+    var tail = '';
+    if (!isNew) {
+      if (cur.archived) {
+        tail = '<button class="btn" id="catRestore">恢复</button>';
+      } else if (n > 0) {
+        tail = '<button class="btn" id="catArchive">归档</button>';
+      } else {
+        tail = '<button class="btn danger" id="catDelete">删除</button>';
+      }
+    }
+
+    var note = '';
+    if (!isNew) {
+      note = cur.archived
+        ? '归档中，不出现在按钮里。恢复后回到按钮栏。'
+        : (n > 0
+            ? '归档后不再出现在按钮里，这 ' + n + ' 条记录照旧显示原来的名字。'
+            : '这个分类还没有任何记录，可以放心删除。');
+    }
+
+    var html =
+      '<div class="sheet-mask" data-close="1"></div>' +
+      '<div class="sheet-panel">' +
+        '<div class="grip"></div>' +
+        '<h3>' + (isNew ? '新增分类' : '编辑分类') + '</h3>' +
+        '<div class="label">名字</div>' +
+        '<input id="catName" type="text" maxlength="8" placeholder="例如：网课" value="' + esc(cur.name) + '">' +
+        '<div class="label">颜色</div>' +
+        '<div class="swatches" id="catColors">' + sw + '</div>' +
+        (isNew ? '' :
+          '<div class="row2">' +
+            '<button class="mini" id="catUp"' + (idx <= 0 ? ' disabled' : '') + '>↑ 上移</button>' +
+            '<button class="mini" id="catDown"' + (idx >= db.cats.length - 1 ? ' disabled' : '') + '>↓ 下移</button>' +
+          '</div>') +
+        '<div class="sheet-actions">' + tail +
+          '<button class="btn" data-close="1">取消</button>' +
+          '<button class="btn primary" id="catSave">保存</button>' +
+        '</div>' +
+        (note ? '<p class="hint tiny">' + note + '</p>' : '') +
+      '</div>';
+
+    var el = $('sheet');
+    var wasOpen = el.className.indexOf('open') >= 0;
+    el.innerHTML = html;
+    if (!wasOpen) {
+      el.className = 'sheet';
+      void el.offsetHeight;
+    }
+    el.className = 'sheet open';
+    bindCatSheet();
+  }
+
+  function closeCatSheet() {
+    var el = $('sheet');
+    el.className = 'sheet';
+    catSheet = null;
+    setTimeout(function () { if (!catSheet) { el.innerHTML = ''; } }, 260);
+  }
+
+  function catIndex(id) {
+    for (var i = 0; i < db.cats.length; i++) {
+      if (db.cats[i].id === id) { return i; }
+    }
+    return -1;
+  }
+
+  function saveCat() {
+    if (!catSheet) { return; }
+    var name = ($('catName').value || '').replace(/\s+/g, ' ').trim().slice(0, 8);
+    if (!name) { toast('给它起个名字'); return; }
+    if (catSheet.mode === 'new') {
+      db.cats.push({
+        id: 'c' + Date.now().toString(36).slice(-5),
+        name: name,
+        color: catSheet.color
+      });
+    } else {
+      var i = catIndex(catSheet.oldId);
+      if (i >= 0) {
+        db.cats[i].name = name;
+        db.cats[i].color = catSheet.color;
+      }
+    }
+    saveNow();
+    closeCatSheet();
+    renderAll();
+    toast('已保存');
+  }
+
+  function moveCat(dir) {
+    if (!catSheet) { return; }
+    var i = catIndex(catSheet.oldId);
+    var j = i + dir;
+    if (i < 0 || j < 0 || j >= db.cats.length) { return; }
+    var tmp = db.cats[i];
+    db.cats[i] = db.cats[j];
+    db.cats[j] = tmp;
+    saveNow();
+    openCatSheet(db.cats[j]);
+  }
+
+  function archiveCat(on) {
+    if (!catSheet) { return; }
+    var i = catIndex(catSheet.oldId);
+    if (i < 0) { return; }
+    db.cats[i].archived = on ? true : false;
+    saveNow();
+    closeCatSheet();
+    renderAll();
+    toast(on ? '已归档' : '已恢复');
+  }
+
+  function deleteCat() {
+    if (!catSheet) { return; }
+    var i = catIndex(catSheet.oldId);
+    if (i < 0) { return; }
+    db.cats.splice(i, 1);
+    saveNow();
+    closeCatSheet();
+    renderAll();
+    toast('已删除');
+  }
+
+  function bindCatSheet() {
+    var el = $('sheet');
+    el.onclick = function (e) {
+      var t = e.target;
+      if (!t || !t.closest) { return; }
+      if (t.getAttribute && t.getAttribute('data-close')) { closeCatSheet(); return; }
+
+      var sw = t.closest('[data-color]');
+      if (sw && catSheet) {
+        catSheet.color = sw.getAttribute('data-color');
+        var all = el.querySelectorAll('#catColors .swatch');
+        for (var i = 0; i < all.length; i++) {
+          all[i].className = 'swatch' + (all[i].getAttribute('data-color') === catSheet.color ? ' on' : '');
+        }
+        return;
+      }
+
+      var b = t.closest('button');
+      if (!b) { return; }
+      if (b.id === 'catSave') { saveCat(); return; }
+      if (b.id === 'catUp') { moveCat(-1); return; }
+      if (b.id === 'catDown') { moveCat(1); return; }
+      if (b.id === 'catArchive') { archiveCat(true); return; }
+      if (b.id === 'catRestore') { archiveCat(false); return; }
+      if (b.id === 'catDelete') { deleteCat(); return; }
+    };
+  }
+
   /* ---------------- 渲染：数据 ---------------- */
 
   function humanSize(str) {
@@ -486,6 +748,17 @@
     });
   }
 
+  function needBackup() {
+    if (!db.events.length) { return false; }
+    var last = db.lastExport || 0;
+    return !last || Date.now() - last > 7 * 86400000;
+  }
+
+  function markExported() {
+    db.lastExport = Date.now();
+    saveSoon();
+  }
+
   function renderData() {
     var json = exportJSON();
     $('exportBox').value = json;
@@ -494,6 +767,19 @@
     $('statFrom').textContent = first ? C.fmtDate(first) : '—';
     $('statSize').textContent = humanSize(json);
     $('verText').textContent = '刻度 ' + APP_VERSION + ' · 数据只存在这台设备，不上传任何服务器';
+
+    renderCatManager();
+
+    var bar = $('backupBar');
+    var last = db.lastExport || 0;
+    if (needBackup()) {
+      bar.hidden = false;
+      bar.textContent = last
+        ? '距上次备份已经 ' + Math.floor((Date.now() - last) / 86400000) + ' 天，建议现在导出一份'
+        : '还没有备份过。设备上的数据一旦被清就找不回来，建议现在导出一份';
+    } else {
+      bar.hidden = true;
+    }
   }
 
   /* ---------------- 面板 ---------------- */
@@ -850,6 +1136,8 @@
     for (var j = 0; j < views.length; j++) {
       views[j].className = 'view' + (views[j].id === 'view-' + view ? ' active' : '');
     }
+    var badge = $('tabBadge');
+    if (badge) { badge.hidden = !needBackup(); }
   }
 
   function go(v) {
@@ -898,6 +1186,27 @@
         return;
       }
 
+      hit = t.closest('[data-catrow]');
+      if (hit) {
+        var ci = catIndex(hit.getAttribute('data-catrow'));
+        if (ci >= 0) { openCatSheet(db.cats[ci]); }
+        return;
+      }
+
+      hit = t.closest('[data-range]');
+      if (hit) {
+        trendRange = parseInt(hit.getAttribute('data-range'), 10) || 7;
+        renderTrend();
+        return;
+      }
+
+      hit = t.closest('[data-day]');
+      if (hit) {
+        logDay = parseInt(hit.getAttribute('data-day'), 10);
+        renderLog();
+        return;
+      }
+
       hit = t.closest('[data-id]');
       if (hit) {
         var ev = findEvent(hit.getAttribute('data-id'));
@@ -918,6 +1227,7 @@
           break;
         }
         case 'polAdd': openPolicySheet(null); break;
+        case 'catAdd': openCatSheet(null); break;
         case 'copyExport': copyExport(); break;
         case 'shareExport': shareExport(); break;
         case 'clearAll': clearAll(); break;
@@ -957,12 +1267,15 @@
     var ok = false;
     try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
     toast(ok ? '已复制到剪贴板' : '复制失败，请长按全选后手动复制');
+    if (ok) { markExported(); }
     window.getSelection().removeAllRanges();
   }
 
   function shareExport() {
     if (navigator.share) {
-      navigator.share({ title: '刻度备份', text: exportJSON() }).catch(function () {});
+      navigator.share({ title: '刻度备份', text: exportJSON() }).then(function () {
+        markExported();
+      }).catch(function () {});
     } else {
       toast('这台设备不支持系统分享，请用复制');
     }

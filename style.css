@@ -268,3 +268,68 @@ input:focus,textarea:focus{outline:none;border-color:#b9c8f0}
   border:1px solid var(--line);background:#fff;color:#1f6feb;
 }
 .pol-check.done{color:#15803d;border-color:#cde9d6;background:#f4fbf6}
+
+/* ---------- 趋势图 ---------- */
+.trend{
+  background:var(--card);border:1px solid var(--line);
+  border-radius:var(--radius);padding:12px 12px 10px;margin-bottom:12px;
+}
+.trend-head{
+  display:flex;align-items:center;justify-content:space-between;
+  font-size:13px;color:var(--muted);margin-bottom:8px;
+}
+.seg-tabs{display:flex;background:#f0f0ec;border-radius:9px;padding:2px}
+.seg-tabs button{
+  font:inherit;font-size:12px;color:var(--muted);
+  background:none;border:0;padding:5px 11px;border-radius:7px;
+}
+.seg-tabs button.on{background:#fff;color:var(--ink);font-weight:600}
+
+.trend-chart{display:flex;align-items:flex-end;height:124px}
+.tcol{
+  flex:1;height:100%;min-width:0;
+  display:flex;flex-direction:column;justify-content:flex-end;align-items:center;
+}
+.tcol:active .tstack{opacity:.6}
+.tstack{
+  width:64%;min-width:3px;height:108px;
+  display:flex;flex-direction:column-reverse;justify-content:flex-start;
+  border-radius:3px;overflow:hidden;
+}
+.tstack i{display:block;width:100%}
+.tlab{font-size:10px;color:var(--muted);margin-top:4px;height:12px;line-height:12px}
+.tcol.today .tlab{color:var(--ink);font-weight:600}
+
+.trend-legend{display:flex;flex-wrap:wrap;margin-top:7px}
+.lg{display:flex;align-items:center;font-size:11px;color:var(--muted);margin:2px 10px 2px 0}
+.lg i{width:8px;height:8px;border-radius:2px;margin-right:4px}
+
+.trend-stats{display:flex;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.trend-stats div{flex:1;text-align:center;display:flex;flex-direction:column}
+.trend-stats b{font-size:14px;font-weight:600}
+.trend-stats em{font-style:normal;font-size:10px;color:var(--muted);margin-top:2px}
+
+/* ---------- 备份提示 ---------- */
+.warnbar{
+  background:#fff8e8;border:1px solid #f2e3c4;color:#8a5a00;
+  border-radius:12px;padding:11px 14px;margin-bottom:6px;
+  font-size:13px;line-height:1.5;
+}
+
+/* ---------- 分类管理 ---------- */
+.row.dim{opacity:.5}
+.swatches{display:flex;flex-wrap:wrap;margin:0 -4px}
+.swatch{
+  width:34px;height:34px;border-radius:9px;margin:4px;padding:0;
+  border:2px solid transparent;
+}
+.swatch.on{border-color:var(--ink)}
+.row2{display:flex;margin-top:14px}
+.row2 .mini{flex:1;margin-right:8px}
+.row2 .mini:last-child{margin-right:0}
+.mini[disabled]{opacity:.35}
+
+.badge{
+  display:inline-block;width:6px;height:6px;border-radius:50%;
+  background:#e5484d;margin-left:4px;vertical-align:middle;position:relative;top:-1px;
+}
