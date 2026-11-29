@@ -1,11 +1,11 @@
-{
+﻿{
   "name": "刻度",
   "short_name": "刻度",
   "description": "把时间记成一条轴：点一下就是切换，忘了可以补。",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#f5f5f2",
   "theme_color": "#f5f5f2",
   "icons": [

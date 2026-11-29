@@ -10,15 +10,13 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.6.1';
+  var APP_VERSION = 'v0.7.0';
 
   var DEFAULT_CATS = [
-    { id: 'study', name: '学习/工作', color: '#3b82f6' },
-    { id: 'video', name: '视频', color: '#f97316' },
-    { id: 'game', name: '游戏', color: '#8b5cf6' },
-    { id: 'social', name: '社交', color: '#14b8a6' },
-    { id: 'life', name: '生活杂事', color: '#94a3b8' },
-    { id: 'idle', name: '睡觉/离开', color: '#475569' }
+    { id: 'study', name: '网课', color: '#E8FF3E' },
+    { id: 'meal', name: '吃饭', color: '#FF8A3D' },
+    { id: 'idle', name: '睡觉', color: '#6F86A8' },
+    { id: 'life', name: '其他', color: '#8B9299' }
   ];
 
   var POLICY_TYPES = [
@@ -37,7 +35,7 @@
   ];
 
   var db = null;
-  var view = 'today';
+  var view = 'home';
   var logDay = C.startOfDay(Date.now());
   var sheet = null;
   var polSheet = null;
@@ -77,9 +75,9 @@
 
   function blankDB() {
     return {
-      v: 4, cats: DEFAULT_CATS.slice(), events: [],
+      v: 5, cats: DEFAULT_CATS.slice(), events: [],
       policies: [], checks: {}, courses: [], mistakes: [],
-      settings: {},
+      settings: { catVer: 2 },
       created: Date.now()
     };
   }
@@ -134,6 +132,44 @@
       if (db.cats[i].id === id) { return db.cats[i]; }
     }
     return { id: id, name: id || '未分类', color: '#999' };
+  }
+
+  /* 老数据迁移：六分类 → 四分类（网课 / 吃饭 / 睡觉 / 其他） */
+  function migrateCats() {
+    if (db.settings && db.settings.catVer >= 2) { return; }
+    var keep = { study: '网课', idle: '睡觉', life: '其他' };
+    var colors = { study: '#E8FF3E', meal: '#FF8A3D', idle: '#6F86A8', life: '#8B9299' };
+    var target = { study: 1, meal: 1, idle: 1, life: 1 };
+    var have = {};
+    var i;
+    for (i = 0; i < db.cats.length; i++) {
+      var c = db.cats[i];
+      have[c.id] = true;
+      if (keep[c.id]) { c.name = keep[c.id]; }
+      c.archived = !target[c.id];
+      if (colors[c.id]) { c.color = colors[c.id]; }
+    }
+    if (!have.meal) {
+      db.cats.push({ id: 'meal', name: '吃饭', color: '#FF8A3D' });
+    }
+    // 引用已归档分类的国策改成手动，不然会永远显示"守住了"
+    var changed = 0;
+    for (i = 0; i < db.policies.length; i++) {
+      var chk = db.policies[i].check;
+      if (!chk || chk.kind === 'manual') { continue; }
+      if (chk.kind === 'no_video_after' || chk.kind === 'video_max' || chk.kind === 'wake_clear') {
+        db.policies[i].check = { kind: 'manual', arg: '' };
+        changed++;
+      }
+    }
+    if (!db.settings) { db.settings = {}; }
+    db.settings.catVer = 2;
+    saveNow();
+    if (changed) {
+      setTimeout(function () {
+        toast('有 ' + changed + ' 条国策引用了已归档的分类，已改成手动打卡');
+      }, 1200);
+    }
   }
 
   /* ---------------- 国策 ---------------- */
@@ -273,7 +309,87 @@
 
   /* ---------------- 渲染：今天 ---------------- */
 
-  function renderToday() {
+  function clockStr(ms) {
+    if (!(ms > 0)) { return '00:00'; }
+    var s = Math.floor(ms / 1000);
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    var ss = s % 60;
+    return h ? (h + ':' + C.pad2(m) + ':' + C.pad2(ss)) : (C.pad2(m) + ':' + C.pad2(ss));
+  }
+
+  function polar(cx, cy, r, deg) {
+    var a = (deg - 90) * Math.PI / 180;
+    return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+  }
+
+  function arcD(cx, cy, r, d1, d2) {
+    if (d2 - d1 >= 359.5) {
+      var p0 = polar(cx, cy, r, 0);
+      var p1 = polar(cx, cy, r, 180);
+      return 'M' + p0.x.toFixed(2) + ' ' + p0.y.toFixed(2) +
+             ' A' + r + ' ' + r + ' 0 1 1 ' + p1.x.toFixed(2) + ' ' + p1.y.toFixed(2) +
+             ' A' + r + ' ' + r + ' 0 1 1 ' + p0.x.toFixed(2) + ' ' + p0.y.toFixed(2);
+    }
+    var a = polar(cx, cy, r, d1);
+    var b = polar(cx, cy, r, d2);
+    var large = (d2 - d1) > 180 ? 1 : 0;
+    return 'M' + a.x.toFixed(2) + ' ' + a.y.toFixed(2) +
+           ' A' + r + ' ' + r + ' 0 ' + large + ' 1 ' + b.x.toFixed(2) + ' ' + b.y.toFixed(2);
+  }
+
+  function dialHTML(segs, now, today, last) {
+    var cx = 170;
+    var cy = 170;
+    var R = 126;
+    var i;
+
+    var ticks = '';
+    for (i = 0; i < 24; i++) {
+      var d = i * 15;
+      var t1 = polar(cx, cy, R + 12, d);
+      var t2 = polar(cx, cy, R + (i % 6 === 0 ? 26 : 19), d);
+      ticks += '<line class="tick' + (i % 6 === 0 ? ' big' : '') + '" x1="' + t1.x.toFixed(1) +
+               '" y1="' + t1.y.toFixed(1) + '" x2="' + t2.x.toFixed(1) +
+               '" y2="' + t2.y.toFixed(1) + '"/>';
+    }
+
+    var arcs = '';
+    for (i = 0; i < segs.length; i++) {
+      var s = segs[i];
+      var d1 = (s.start - today) / DAY * 360;
+      var d2 = (s.end - today) / DAY * 360;
+      if (d2 - d1 < 0.35) { continue; }
+      arcs += '<path class="arc" d="' + arcD(cx, cy, R, d1, d2) +
+              '" stroke="' + catOf(s.cat).color + '"/>';
+    }
+
+    var pd = (now - today) / DAY * 360;
+    var pin = polar(cx, cy, R - 26, pd);
+    var pout = polar(cx, cy, R + 30, pd);
+
+    var mid;
+    if (last) {
+      var c = catOf(last.cat);
+      mid = '<i>NOW</i>' +
+            '<b style="color:' + c.color + '">' + esc(c.name) + '</b>' +
+            '<em>' + clockStr(now - last.t) + '</em>' +
+            '<span>' + esc(last.title || '') + '</span>';
+    } else {
+      mid = '<i>STANDBY</i><b>待机</b><em>00:00</em><span>点左边开始</span>';
+    }
+
+    return '<svg viewBox="0 0 340 340" class="dialsvg">' +
+             '<circle class="ring" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>' +
+             ticks + arcs +
+             '<line class="needle" x1="' + pin.x.toFixed(1) + '" y1="' + pin.y.toFixed(1) +
+             '" x2="' + pout.x.toFixed(1) + '" y2="' + pout.y.toFixed(1) + '"/>' +
+             '<circle class="ndot" cx="' + pout.x.toFixed(1) + '" cy="' + pout.y.toFixed(1) + '" r="3.5"/>' +
+           '</svg>' +
+           '<div class="dial-mid">' + mid + '</div>';
+  }
+
+  function renderHome() {
     var now = Date.now();
     var today = C.startOfDay(now);
     renderedDay = today;
@@ -281,121 +397,80 @@
     var sum = C.summarize(segs);
     var last = db.events.length ? db.events[db.events.length - 1] : null;
     var curCat = last ? last.cat : '';
+    var i;
 
-    // 当前状态
-    var nowCat = $('nowCat');
-    var nowDur = $('nowDur');
-    var nowTitle = $('nowTitle');
-    var card = $('nowCard');
+    var cols = '';
+    for (i = 0; i < db.cats.length; i++) {
+      var k = db.cats[i];
+      if (k.archived) { continue; }
+      cols += '<button class="catbtn' + (k.id === curCat ? ' on' : '') + '" data-cat="' + esc(k.id) + '">' +
+                '<span class="cbar" style="background:' + k.color + '"></span>' +
+                '<b>' + esc(k.name) + '</b>' +
+              '</button>';
+    }
+    $('catCol').innerHTML = cols;
+
     if (last) {
       var c = catOf(last.cat);
-      nowCat.textContent = c.name;
-      nowCat.style.color = c.color;
-      nowDur.textContent = '已持续 ' + C.fmtDur(now - last.t);
-      nowTitle.textContent = last.title || '';
-      card.setAttribute('data-id', last.id);
-      card.className = 'now-card tap';
+      $('opCat').textContent = c.name;
+      $('opCat').style.color = c.color;
+      $('opDur').textContent = clockStr(now - last.t);
+      $('opTitle').textContent = last.title || '';
     } else {
-      nowCat.textContent = '还没有记录';
-      nowCat.style.color = '#8a8a8e';
-      nowDur.textContent = '点下面任意一个按钮开始';
-      nowTitle.textContent = '';
-      card.removeAttribute('data-id');
-      card.className = 'now-card';
+      $('opCat').textContent = '待机';
+      $('opCat').style.color = '';
+      $('opDur').textContent = '点左边开始';
+      $('opTitle').textContent = '';
     }
 
-    // 分类按钮
-    var grid = $('catGrid');
-    var gh = '';
-    for (var i = 0; i < db.cats.length; i++) {
-      var k = db.cats[i];
-      gh += '<button class="cat-btn' + (k.id === curCat ? ' on' : '') + '" data-cat="' + esc(k.id) + '">' +
-            '<span class="dot" style="background:' + k.color + '"></span>' +
-            '<span class="cat-name">' + esc(k.name) + '</span></button>';
-    }
-    grid.innerHTML = gh;
+    $('dial').innerHTML = dialHTML(segs, now, today, last);
 
-    // 时间轴
-    var track = $('track');
-    var th = '';
-    for (var j = 0; j < segs.length; j++) {
-      var s = segs[j];
-      var left = (s.start - today) / DAY * 100;
-      var w = (s.end - s.start) / DAY * 100;
-      var col = catOf(s.cat).color;
-      th += '<div class="seg' + (s.open ? ' open' : '') + '" data-id="' + esc(s.id) + '"' +
-            ' style="left:' + left.toFixed(3) + '%;width:' + w.toFixed(3) + '%;background:' + col + '"></div>';
-    }
-    th += '<div class="nowline" style="left:' + ((now - today) / DAY * 100).toFixed(3) + '%"></div>';
-    track.innerHTML = th;
+    $('topRate').textContent = Math.round(sum.total / DAY * 100) + '%';
+    var d = new Date(now);
+    $('topDate').textContent = (d.getMonth() + 1) + '.' + d.getDate() +
+                               ' 周' + '日一二三四五六'.charAt(d.getDay());
 
-    // 今日合计
-    var rows = [];
-    for (var id in sum.by) {
-      if (!sum.by.hasOwnProperty(id)) { continue; }
-      rows.push({ id: id, ms: sum.by[id] });
-    }
-    rows.sort(function (a, b) { return b.ms - a.ms; });
-    var maxMs = rows.length ? rows[0].ms : 1;
-    var bh = '';
-    for (var r = 0; r < rows.length; r++) {
-      var cc = catOf(rows[r].id);
-      bh += '<div class="bar-row">' +
-            '<span class="bar-name">' + esc(cc.name) + '</span>' +
-            '<span class="bar-track"><i style="width:' + Math.max(2, rows[r].ms / maxMs * 100).toFixed(1) + '%;background:' + cc.color + '"></i></span>' +
-            '<span class="bar-val">' + C.fmtDur(rows[r].ms) + '</span></div>';
-    }
-    if (!bh) { bh = '<div class="empty">今天还没有记录</div>'; }
-    $('todayBars').innerHTML = bh;
+    $('navCourse').textContent = (db.courses || []).length + ' 门';
 
-    var recorded = sum.total;
-    var left2 = now - today - recorded;
-    $('todayTotal').textContent = '已记录 ' + C.fmtDur(recorded) + ' · 未记录 ' + C.fmtDur(Math.max(0, left2));
+    var off = suspendedSet();
+    var polAct = 0;
+    var polDone = 0;
+    for (i = 0; i < db.policies.length; i++) {
+      if (off[db.policies[i].id]) { continue; }
+      polAct++;
+      if (policyStatusOn(db.policies[i], today, now).ok === true) { polDone++; }
+    }
+    $('navPolicy').textContent = polAct ? (polDone + ' / ' + polAct) : '还没建';
 
-    // 空档提示
+    var dueCnt = 0;
+    for (i = 0; i < db.mistakes.length; i++) {
+      if (C.isDue(db.mistakes[i], now)) { dueCnt++; }
+    }
+    $('navMistake').textContent = dueCnt ? (dueCnt + ' 道待复习') : '清空';
+    $('navLog').textContent = sum.total ? C.fmtDur(sum.total) : '无记录';
+
+    var foot = '<span class="f-label">TODAY</span>';
+    var order = ['study', 'meal', 'idle', 'life'];
+    for (i = 0; i < order.length; i++) {
+      var ms = sum.by[order[i]] || 0;
+      if (!ms) { continue; }
+      var fc = catOf(order[i]);
+      foot += '<span class="f-item"><i style="background:' + fc.color + '"></i>' +
+              esc(fc.name) + ' <b>' + C.fmtDur(ms) + '</b></span>';
+    }
+    if (!sum.total) { foot += '<span class="f-item dim">还没有记录</span>'; }
+    var leftMs = Math.max(0, now - today - sum.total);
+    foot += '<span class="f-right">已记 ' + C.fmtDur(sum.total) + ' / 未记 ' + C.fmtDur(leftMs) + '</span>';
+    $('homeFoot').innerHTML = foot;
+
     var gap = C.findGap(db.events, now, 90 * MIN);
     var banner = $('gapBanner');
     if (gap && gap.eventId !== gapSkipFor) {
-      $('gapText').textContent = '距上次记录已经 ' + C.fmtDur(gap.ms) + '，这段是什么？';
+      $('gapText').textContent = '距上次记录 ' + C.fmtDur(gap.ms) + '，这段是什么？';
       banner.hidden = false;
     } else {
       banner.hidden = true;
     }
-
-    // 最近记录
-    var rl = '';
-    for (var n = segs.length - 1, shown = 0; n >= 0 && shown < 8; n--, shown++) {
-      var sg = segs[n];
-      var cg = catOf(sg.cat);
-      rl += '<div class="row tap" data-id="' + esc(sg.id) + '">' +
-            '<span class="dot" style="background:' + cg.color + '"></span>' +
-            '<span class="row-main"><b>' + esc(cg.name) + '</b>' +
-            (sg.title ? '<em>' + esc(sg.title) + '</em>' : '') + '</span>' +
-            '<span class="row-time">' + C.fmtTime(sg.start) + '–' + C.fmtTime(sg.end) +
-            ' · ' + C.fmtDur(sg.end - sg.start) + '</span></div>';
-    }
-    if (!rl) { rl = '<div class="empty">还没有记录。点上面的按钮就能开始。</div>'; }
-    $('recentList').innerHTML = rl;
-
-    renderCourseBar(last);
-  }
-
-  function updateNowOnly() {
-    if (view !== 'today') { return; }
-    var today = C.startOfDay(Date.now());
-    if (today !== renderedDay) { renderToday(); return; }
-    var last = db.events.length ? db.events[db.events.length - 1] : null;
-    if (!last) { return; }
-    var dur = $('nowDur');
-    if (dur) { dur.textContent = '已持续 ' + C.fmtDur(Date.now() - last.t); }
-    var seg = document.querySelector('.seg.open');
-    if (seg) {
-      var start = Math.max(last.t, C.startOfDay(Date.now()));
-      var w = (Date.now() - start) / DAY * 100;
-      if (w > 0) { seg.style.width = w.toFixed(3) + '%'; }
-    }
-    var nl = document.querySelector('.nowline');
-    if (nl) { nl.style.left = ((Date.now() - C.startOfDay(Date.now())) / DAY * 100).toFixed(3) + '%'; }
   }
 
   /* ---------------- 渲染：趋势 ---------------- */
@@ -647,27 +722,8 @@
   }
 
   function applyChrome() {
-    var t = (db && db.settings && db.settings.theme) || 'default';
     var s = db ? stickersOn() : false;
-    document.body.className =
-      (t === 'endfield' ? 'theme-endfield ' : '') + (s ? 'show-sticker' : '');
-  }
-
-  function setTheme(t) {
-    if (!db.settings) { db.settings = {}; }
-    db.settings.theme = t;
-    saveNow();
-    applyChrome();
-    renderData();
-    toast(t === 'endfield' ? '换上了：终末地' : '回到默认配色');
-  }
-
-  function toggleTheme() {
-    setTheme(themeNow() === 'endfield' ? 'default' : 'endfield');
-  }
-
-  function themeNow() {
-    return (db && db.settings && db.settings.theme) || 'default';
+    document.body.className = s ? 'show-sticker' : '';
   }
 
   function pickSticker(tries) {
@@ -731,7 +787,7 @@
     saveNow();
     applyChrome();
     pickSticker();
-    renderData();
+    renderSettings();
     toast(on ? '贴纸开着' : '贴纸关掉了');
   }
 
@@ -745,24 +801,84 @@
     return null;
   }
 
-  function renderCourseBar(last) {
-    var bar = $('courseBar');
-    var courses = db.courses || [];
-    if (!last || !courses.length) {
-      bar.hidden = true;
-      return;
-    }
-    var used = courses.slice().sort(function (a, b) {
+  // 从干员卡点开：选一门课挂到当前状态
+  function openCoursePicker() {
+    var courses = (db.courses || []).slice().sort(function (a, b) {
       return (b.used || 0) - (a.used || 0);
-    }).slice(0, 6);
-    var ch = '';
-    for (var i = 0; i < used.length; i++) {
-      var on = (last.title === used[i].name) ? ' on' : '';
-      ch += '<button class="chip small' + on + '" data-course="' + esc(used[i].id) + '">' +
-            esc(used[i].name) + '</button>';
+    });
+    var last = db.events.length ? db.events[db.events.length - 1] : null;
+    var rows = '';
+    if (last && last.title) {
+      rows += '<div class="row tap" data-courseclear="1">' +
+                '<span class="row-main"><b>清除当前标题</b><em>' + esc(last.title) + '</em></span>' +
+              '</div>';
     }
-    $('courseChips').innerHTML = ch;
-    bar.hidden = false;
+    for (var i = 0; i < courses.length && i < 40; i++) {
+      var on = (last && last.title === courses[i].name) ? ' style="color:#E8FF3E"' : '';
+      rows += '<div class="row tap" data-course="' + esc(courses[i].id) + '">' +
+                '<span class="row-main"><b' + on + '>' + esc(courses[i].name) + '</b>' +
+                '<em>' + (courses[i].used ? '上次 ' + C.fmtDate(courses[i].used) : '还没用过') + '</em></span>' +
+              '</div>';
+    }
+    if (!rows) {
+      rows = '<div class="empty">课程库是空的<br>去「课程库」先加几门</div>';
+    }
+    courseSheet = { mode: 'pick', oldId: '' };
+    var el = $('sheet');
+    el.innerHTML =
+      '<div class="sheet-mask" data-close="1"></div>' +
+      '<div class="sheet-panel">' +
+        '<div class="grip"></div>' +
+        '<h3>挂一门课</h3>' +
+        '<div class="list">' + rows + '</div>' +
+        '<div class="sheet-actions">' +
+          '<button class="btn" data-close="1">关闭</button>' +
+        '</div>' +
+      '</div>';
+    el.className = 'sheet';
+    void el.offsetHeight;
+    el.className = 'sheet open';
+    el.onclick = function (e) {
+      var t = e.target;
+      if (!t || !t.closest) { return; }
+      if (t.getAttribute && t.getAttribute('data-close')) { closeCourseSheet(); return; }
+      var cc = t.closest('[data-course]');
+      if (cc) { attachCourse(cc.getAttribute('data-course')); closeCourseSheet(); return; }
+      var cl = t.closest('[data-courseclear]');
+      if (cl) {
+        if (db.events.length) {
+          db.events[db.events.length - 1].title = '';
+          saveNow();
+          renderAll();
+        }
+        closeCourseSheet();
+      }
+    };
+  }
+
+  function renderCourses() {
+    var q = ($('courseSearch') && $('courseSearch').value || '').trim().toLowerCase();
+    var list = db.courses || [];
+    var h = '';
+    var shown = 0;
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (q && c.name.toLowerCase().indexOf(q) < 0) { continue; }
+      shown++;
+      var n = 0;
+      for (var j = 0; j < db.events.length; j++) {
+        if (db.events[j].title === c.name) { n++; }
+      }
+      h += '<div class="row tap" data-courserow="' + esc(c.id) + '">' +
+             '<span class="row-main"><b>' + esc(c.name) + '</b>' +
+             '<em>' + (c.used ? '上次 ' + C.fmtDate(c.used) : '还没用过') +
+             (n ? ' · 挂了 ' + n + ' 次' : '') + '</em></span>' +
+             '<span class="row-time">›</span></div>';
+    }
+    if (!shown) {
+      h = '<div class="empty">' + (q ? '没搜到' : '还没有课程，先加几门') + '</div>';
+    }
+    $('courseList').innerHTML = h;
   }
 
   function attachCourse(id) {
@@ -779,18 +895,6 @@
     }
     saveNow();
     renderAll();
-  }
-
-  function renderCourseList() {
-    var list = db.courses || [];
-    var h = '';
-    for (var i = 0; i < list.length; i++) {
-      h += '<div class="row tap" data-courserow="' + esc(list[i].id) + '">' +
-             '<span class="row-main"><b>' + esc(list[i].name) + '</b>' +
-             '<em>' + (list[i].used ? '上次 ' + C.fmtDate(list[i].used) : '还没用过') + '</em></span>' +
-             '<span class="row-time">›</span></div>';
-    }
-    $('courseList').innerHTML = h || '<div class="empty">还没有课程，先加几门</div>';
   }
 
   function openCourseSheet(c) {
@@ -1048,7 +1152,7 @@
         why: why,
         created: now,
         reps: 0,
-        due: C.mistakeDueAt(0, now),
+        due: now,
         lastAt: 0,
         state: 'open'
       });
@@ -1356,7 +1460,7 @@
     saveSoon();
   }
 
-  function renderData() {
+  function renderSettings() {
     var json = exportJSON();
     $('exportBox').value = json;
     var first = db.events.length ? db.events[0].t : 0;
@@ -1366,7 +1470,7 @@
     $('verText').textContent = '刻度 ' + APP_VERSION + ' · 数据只存在这台设备，不上传任何服务器';
 
     renderCatManager();
-    renderCourseList();
+    renderCourses();
 
     var bar = $('backupBar');
     var last = db.lastExport || 0;
@@ -1381,9 +1485,6 @@
 
     var stt = $('stickerState');
     if (stt) { stt.textContent = stickersOn() ? '开' : '关'; }
-
-    var ths = $('themeState');
-    if (ths) { ths.textContent = themeNow() === 'endfield' ? '开' : '关'; }
   }
 
   /* ---------------- 面板 ---------------- */
@@ -1744,21 +1845,17 @@
   /* ---------------- 视图切换 ---------------- */
 
   function renderAll() {
-    if (view === 'today') { renderToday(); }
+    if (view === 'home') { renderHome(); }
     else if (view === 'log') { renderLog(); }
     else if (view === 'policy') { renderPolicies(); }
     else if (view === 'mistake') { renderMistakes(); }
-    else { renderData(); }
-    var tabs = document.querySelectorAll('.tab');
-    for (var i = 0; i < tabs.length; i++) {
-      tabs[i].className = 'tab' + (tabs[i].getAttribute('data-view') === view ? ' on' : '');
-    }
+    else if (view === 'course') { renderCourses(); }
+    else { renderSettings(); }
+
     var views = document.querySelectorAll('.view');
     for (var j = 0; j < views.length; j++) {
       views[j].className = 'view' + (views[j].id === 'view-' + view ? ' active' : '');
     }
-    var badge = $('tabBadge');
-    if (badge) { badge.hidden = !needBackup(); }
   }
 
   function go(v) {
@@ -1780,8 +1877,8 @@
       var hit = t.closest('[data-cat]');
       if (hit) { startState(hit.getAttribute('data-cat')); return; }
 
-      hit = t.closest('[data-view]');
-      if (hit) { go(hit.getAttribute('data-view')); return; }
+      hit = t.closest('[data-go]');
+      if (hit) { go(hit.getAttribute('data-go')); return; }
 
       hit = t.closest('[data-gap]');
       if (hit) {
@@ -1789,7 +1886,7 @@
         if (!gap) { return; }
         if (hit.getAttribute('data-gap') === 'skip') {
           gapSkipFor = gap.eventId;
-          renderToday();
+          renderHome();
         } else {
           openSheet({ mode: 'new', t: gap.from, cat: 'idle' });
           toast('把时间改成你真正停下的时刻');
@@ -1813,8 +1910,8 @@
       hit = t.closest('[data-sticker-toggle]');
       if (hit) { setStickers(!stickersOn()); return; }
 
-      hit = t.closest('[data-theme-toggle]');
-      if (hit) { toggleTheme(); return; }
+
+      if (t.closest('#opCard')) { openCoursePicker(); return; }
 
       hit = t.closest('[data-polview]');
       if (hit) {
@@ -1897,6 +1994,9 @@
       }
     });
 
+    var cs = $('courseSearch');
+    if (cs) { cs.addEventListener('input', renderCourses); }
+
     $('importFile').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];
       if (!f) { return; }
@@ -1910,7 +2010,7 @@
 
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) {
-        if (view === 'today') { renderToday(); }
+        if (view === 'home') { renderHome(); }
         else if (view === 'log') { renderLog(); }
       } else {
         saveNow();
@@ -1964,6 +2064,7 @@
     if (!db.courses) { db.courses = []; }
     if (!db.mistakes) { db.mistakes = []; }
     if (!db.settings) { db.settings = {}; }
+    migrateCats();
 
     var mb = $('mascot');
     if (mb) { mb.innerHTML = ''; }
@@ -1976,7 +2077,7 @@
     tickTimer = setInterval(function () {
       if (document.hidden) { return; }
       if (sheet) { return; }
-      if (view === 'today') { updateNowOnly(); }
+      if (view === 'home') { renderHome(); }
     }, 20000);
 
     if ('serviceWorker' in navigator) {
