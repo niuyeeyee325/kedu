@@ -10,6 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
+  var APP_VERSION = 'v0.2';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '学习/工作', color: '#3b82f6' },
@@ -20,10 +21,26 @@
     { id: 'idle', name: '睡觉/离开', color: '#475569' }
   ];
 
+  var POLICY_TYPES = [
+    { id: 'manual', name: '手动打卡', arg: 'none', def: '',
+      hint: '每天自己点一下「做到」。' },
+    { id: 'lie_before', name: '睡前放下手机', arg: 'time', def: '23:30',
+      hint: '在设定时间之前已经进入「睡觉/离开」，就自动算做到。' },
+    { id: 'no_video_after', name: '晚上不刷视频', arg: 'time', def: '22:30',
+      hint: '这个时间之后没有「视频」记录，就自动算做到。' },
+    { id: 'wake_clear', name: '起床后不碰手机', arg: 'min', def: '30',
+      hint: '当天第一段记录之后的 N 分钟内，没有视频/游戏/社交。' },
+    { id: 'focus_min', name: '今天专注够', arg: 'min', def: '120',
+      hint: '「学习/工作」当天累计达到 N 分钟。' },
+    { id: 'video_max', name: '今天刷得少', arg: 'min', def: '60',
+      hint: '「视频」当天累计不超过 N 分钟。' }
+  ];
+
   var db = null;
   var view = 'today';
   var logDay = C.startOfDay(Date.now());
   var sheet = null;
+  var polSheet = null;
   var gapSkipFor = '';
   var renderedDay = 0;
   var tickTimer = 0;
@@ -53,7 +70,7 @@
   /* ---------------- 存储 ---------------- */
 
   function blankDB() {
-    return { v: 1, cats: DEFAULT_CATS.slice(), events: [], created: Date.now() };
+    return { v: 2, cats: DEFAULT_CATS.slice(), events: [], policies: [], checks: {}, created: Date.now() };
   }
 
   function load() {
@@ -67,6 +84,8 @@
         return blankDB();
       }
       if (!p.cats || !p.cats.length) { p.cats = DEFAULT_CATS.slice(); }
+      if (!p.policies) { p.policies = []; }
+      if (!p.checks) { p.checks = {}; }
       return p;
     } catch (e) {
       return blankDB();
@@ -101,6 +120,60 @@
       if (db.cats[i].id === id) { return db.cats[i]; }
     }
     return { id: id, name: id || '未分类', color: '#999' };
+  }
+
+  /* ---------------- 国策 ---------------- */
+
+  function policyTypeOf(kind) {
+    for (var i = 0; i < POLICY_TYPES.length; i++) {
+      if (POLICY_TYPES[i].id === kind) { return POLICY_TYPES[i]; }
+    }
+    return POLICY_TYPES[0];
+  }
+
+  function findPolicy(id) {
+    var list = db.policies || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) { return list[i]; }
+    }
+    return null;
+  }
+
+  function checkKey(pid, dayTs) {
+    return pid + ':' + C.dayKey(dayTs);
+  }
+
+  // 判断某天国策的状态；今天用「现在」作为截止点，过去的用当天结束
+  function policyStatusOn(p, dayTs, now) {
+    var today = C.startOfDay(now);
+    var isToday = today === dayTs;
+    var cutoff = isToday ? now : C.addDays(dayTs, 1);
+    var segs = C.segmentsForDay(db.events, dayTs, cutoff);
+    return C.policyStatus(p, {
+      segs: segs,
+      dayTs: dayTs,
+      cutoff: cutoff,
+      isToday: isToday,
+      manual: !!db.checks[checkKey(p.id, dayTs)]
+    });
+  }
+
+  // 任何一级父节点被熄灭，自己就视为熄灭（软回滚：不删、只变灰）
+  function suspendedSet() {
+    var off = {};
+    var list = db.policies || [];
+    var byId = {};
+    var i;
+    for (i = 0; i < list.length; i++) { byId[list[i].id] = list[i]; }
+    for (i = 0; i < list.length; i++) {
+      var cur = list[i];
+      var guard = 0;
+      while (cur && guard++ < 20) {
+        if (cur.state === 'off') { off[list[i].id] = 1; break; }
+        cur = cur.parent ? byId[cur.parent] : null;
+      }
+    }
+    return off;
   }
 
   /* ---------------- 动作 ---------------- */
@@ -330,6 +403,67 @@
     $('logList').innerHTML = h;
   }
 
+  /* ---------------- 渲染：国策 ---------------- */
+
+  function renderPolicies() {
+    var now = Date.now();
+    var today = C.startOfDay(now);
+    var list = db.policies || [];
+    var tree = C.buildTree(list);
+    var off = suspendedSet();
+    var done = 0;
+    var active = 0;
+    var h = '';
+
+    for (var i = 0; i < tree.length; i++) {
+      var p = tree[i].p;
+      var depth = tree[i].depth;
+      var isOff = !!off[p.id];
+      var st = isOff ? { ok: null, label: '已熄灭' } : policyStatusOn(p, today, now);
+      if (!isOff) {
+        active++;
+        if (st.ok === true) { done++; }
+      }
+
+      var days = '';
+      var born = p.created ? C.startOfDay(p.created) : 0;
+      for (var d = 6; d >= 0; d--) {
+        var day = C.addDays(today, -d);
+        var cls;
+        if (born && day < born) {
+          cls = 'wait';           // 这条国策还没诞生，不算失败
+        } else {
+          var s2 = isOff ? { ok: null } : policyStatusOn(p, day, now);
+          cls = s2.ok === true ? 'ok' : (s2.ok === false ? 'ng' : 'wait');
+        }
+        days += '<i class="pd pd-' + cls + '"></i>';
+      }
+
+      var cls2 = isOff ? 'st-off' : (st.ok === true ? 'st-ok' : (st.ok === false ? 'st-ng' : 'st-wait'));
+      var btn = '';
+      if (!isOff && p.check && p.check.kind === 'manual') {
+        btn = '<button class="pol-check' + (st.ok === true ? ' done' : '') + '" data-check="' + esc(p.id) + '">' +
+              (st.ok === true ? '✓ 已打卡' : '打卡') + '</button>';
+      }
+
+      h += '<div class="pol-row' + (isOff ? ' off' : '') + '" data-pol="' + esc(p.id) + '"' +
+           ' style="margin-left:' + (depth * 16) + 'px">' +
+             '<div class="pol-top">' +
+               '<span class="pol-dot ' + cls2 + '"></span>' +
+               '<span class="pol-title">' + esc(p.title) + '</span>' +
+               '<span class="pol-days">' + days + '</span>' +
+             '</div>' +
+             '<div class="pol-sub"><span>' + esc(st.label) + '</span>' + btn + '</div>' +
+           '</div>';
+    }
+
+    if (!h) {
+      h = '<div class="empty">还没有国策。<br>从一条「最烂的一天也能做到」的开始。</div>';
+    }
+    $('polList').innerHTML = h;
+    $('polSummary').textContent = active ? ('今天 ' + done + ' / ' + active + ' 达成') : '还没有生效的国策';
+  }
+
   /* ---------------- 渲染：数据 ---------------- */
 
   function humanSize(str) {
@@ -345,6 +479,8 @@
       v: db.v,
       cats: db.cats,
       events: db.events,
+      policies: db.policies || [],
+      checks: db.checks || {},
       created: db.created,
       exported: Date.now()
     });
@@ -357,6 +493,7 @@
     $('statCount').textContent = db.events.length + ' 条';
     $('statFrom').textContent = first ? C.fmtDate(first) : '—';
     $('statSize').textContent = humanSize(json);
+    $('verText').textContent = '刻度 ' + APP_VERSION + ' · 数据只存在这台设备，不上传任何服务器';
   }
 
   /* ---------------- 面板 ---------------- */
@@ -463,6 +600,194 @@
     };
   }
 
+  /* ---------------- 国策面板 ---------------- */
+
+  function argHTML(type, val) {
+    var v = val || type.def || '';
+    if (type.arg === 'time') {
+      return '<input id="polArg" type="time" value="' + esc(v) + '">';
+    }
+    if (type.arg === 'min') {
+      return '<input id="polArg" type="number" inputmode="numeric" min="1" max="1440" value="' + esc(v) + '">';
+    }
+    return '<input id="polArg" type="hidden" value="">';
+  }
+
+  function refreshPolArg() {
+    if (!polSheet) { return; }
+    var type = policyTypeOf(polSheet.kind);
+    $('polArgWrap').innerHTML = argHTML(type, '');
+    $('polHint').textContent = type.hint;
+    var chips = document.querySelectorAll('#polTypes .chip');
+    for (var i = 0; i < chips.length; i++) {
+      chips[i].className = 'chip' + (chips[i].getAttribute('data-ptype') === polSheet.kind ? ' on' : '');
+    }
+  }
+
+  function openPolicySheet(p) {
+    var isNew = !p;
+    var cur = p || { id: '', parent: '', title: '', why: '', check: { kind: 'manual', arg: '' }, state: 'active' };
+    polSheet = {
+      mode: isNew ? 'new' : 'edit',
+      oldId: cur.id,
+      kind: (cur.check && cur.check.kind) || 'manual'
+    };
+
+    var types = '';
+    for (var i = 0; i < POLICY_TYPES.length; i++) {
+      var t = POLICY_TYPES[i];
+      types += '<button class="chip' + (t.id === polSheet.kind ? ' on' : '') + '" data-ptype="' + t.id + '">' + t.name + '</button>';
+    }
+
+    var banned = cur.id ? C.descendantsOf(db.policies || [], cur.id) : {};
+    var opts = '<option value="">（不挂在别的国策下面）</option>';
+    var tree = C.buildTree(db.policies || []);
+    for (var j = 0; j < tree.length; j++) {
+      var q = tree[j].p;
+      if (q.id === cur.id || banned[q.id]) { continue; }
+      var pad = '';
+      for (var k = 0; k < tree[j].depth; k++) { pad += '\u3000'; }
+      opts += '<option value="' + esc(q.id) + '"' + (cur.parent === q.id ? ' selected' : '') + '>' + pad + esc(q.title) + '</option>';
+    }
+
+    var type = policyTypeOf(polSheet.kind);
+    var html =
+      '<div class="sheet-mask" data-close="1"></div>' +
+      '<div class="sheet-panel">' +
+        '<div class="grip"></div>' +
+        '<h3>' + (isNew ? '新增国策' : '编辑国策') + '</h3>' +
+        '<div class="label">这条国策是什么</div>' +
+        '<input id="polTitle" type="text" maxlength="40" placeholder="例如：起床 30 分钟不碰手机" value="' + esc(cur.title) + '">' +
+        '<div class="label">为什么要有它（可选）</div>' +
+        '<input id="polWhy" type="text" maxlength="60" placeholder="一句话，写给以后的自己看" value="' + esc(cur.why || '') + '">' +
+        '<div class="label">怎么算做到</div>' +
+        '<div class="chips" id="polTypes">' + types + '</div>' +
+        '<p class="hint" id="polHint">' + type.hint + '</p>' +
+        '<div id="polArgWrap">' + argHTML(type, cur.check && cur.check.arg) + '</div>' +
+        '<div class="label">挂在谁下面（可选，用来搭国策树）</div>' +
+        '<select id="polParent">' + opts + '</select>' +
+        (isNew ? '' : '<button class="btn wide" id="polToggle">' + (cur.state === 'off' ? '重新点亮' : '熄灭这条（子国策一起变灰）') + '</button>') +
+        '<div class="sheet-actions">' +
+          (isNew ? '' : '<button class="btn danger" id="polDel">删除</button>') +
+          '<button class="btn" data-close="1">取消</button>' +
+          '<button class="btn primary" id="polSave">保存</button>' +
+        '</div>' +
+      '</div>';
+
+    var el = $('sheet');
+    el.innerHTML = html;
+    el.className = 'sheet';
+    void el.offsetHeight;
+    el.className = 'sheet open';
+    bindPolicySheet();
+  }
+
+  function closePolSheet() {
+    var el = $('sheet');
+    el.className = 'sheet';
+    polSheet = null;
+    setTimeout(function () { if (!polSheet) { el.innerHTML = ''; } }, 260);
+  }
+
+  function savePolicy() {
+    if (!polSheet) { return; }
+    var title = ($('polTitle').value || '').replace(/\s+/g, ' ').trim();
+    if (!title) { toast('先给它起个名字'); return; }
+    var type = policyTypeOf(polSheet.kind);
+    var arg = '';
+    if (type.arg === 'time') {
+      var m = C.parseHHMM($('polArg').value);
+      if (m === null) { toast('时间写成 23:30 这样'); return; }
+      arg = C.pad2(Math.floor(m / 60)) + ':' + C.pad2(m % 60);
+    } else if (type.arg === 'min') {
+      var n = parseInt($('polArg').value, 10);
+      if (!(n > 0) || n > 1440) { toast('分钟数填 1–1440'); return; }
+      arg = String(n);
+    }
+    var parent = $('polParent').value || '';
+    var why = ($('polWhy').value || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+    if (polSheet.mode === 'new') {
+      db.policies.push({
+        id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        parent: parent,
+        title: title,
+        why: why,
+        check: { kind: polSheet.kind, arg: arg },
+        created: Date.now(),
+        state: 'active'
+      });
+    } else {
+      var p = findPolicy(polSheet.oldId);
+      if (!p) { closePolSheet(); return; }
+      p.title = title;
+      p.why = why;
+      p.parent = parent;
+      p.check = { kind: polSheet.kind, arg: arg };
+    }
+    saveNow();
+    closePolSheet();
+    renderPolicies();
+    toast('已保存');
+  }
+
+  function deletePolicy() {
+    if (!polSheet) { return; }
+    var p = findPolicy(polSheet.oldId);
+    if (!p) { closePolSheet(); return; }
+    var banned = C.descendantsOf(db.policies, p.id);
+    var n = 1;
+    for (var k in banned) { if (banned.hasOwnProperty(k)) { n++; } }
+    var msg = n > 1 ? ('删除这条？它下面的 ' + (n - 1) + ' 条子国策也会一起删掉。') : '删除这条国策？';
+    if (!window.confirm(msg)) { return; }
+    db.policies = db.policies.filter(function (q) { return q.id !== p.id && !banned[q.id]; });
+    saveNow();
+    closePolSheet();
+    renderPolicies();
+    toast('已删除');
+  }
+
+  function togglePolicy() {
+    if (!polSheet) { return; }
+    var p = findPolicy(polSheet.oldId);
+    if (!p) { return; }
+    p.state = p.state === 'off' ? 'active' : 'off';
+    saveNow();
+    closePolSheet();
+    renderPolicies();
+    toast(p.state === 'off' ? '已熄灭，子国策一起变灰（记录都还在）' : '已重新点亮');
+  }
+
+  function bindPolicySheet() {
+    var el = $('sheet');
+    el.onclick = function (e) {
+      var t = e.target;
+      if (!t || !t.closest) { return; }
+      if (t.getAttribute && t.getAttribute('data-close')) { closePolSheet(); return; }
+
+      var pt = t.closest('[data-ptype]');
+      if (pt && polSheet) {
+        polSheet.kind = pt.getAttribute('data-ptype');
+        refreshPolArg();
+        return;
+      }
+
+      var b = t.closest('button');
+      if (!b) { return; }
+      if (b.id === 'polSave') { savePolicy(); return; }
+      if (b.id === 'polDel') { deletePolicy(); return; }
+      if (b.id === 'polToggle') { togglePolicy(); return; }
+    };
+  }
+
+  function toggleCheck(pid) {
+    var key = checkKey(pid, C.startOfDay(Date.now()));
+    if (db.checks[key]) { delete db.checks[key]; }
+    else { db.checks[key] = 1; }
+    saveNow();
+    renderPolicies();
+  }
+
   /* ---------------- 导入导出 ---------------- */
 
   function importText(text, mode) {
@@ -477,6 +802,8 @@
       if (!window.confirm('用备份完全覆盖当前数据？当前的 ' + db.events.length + ' 条记录会被清掉。')) { return false; }
       db.events = incoming;
       if (p.cats && p.cats.length) { db.cats = p.cats; }
+      db.policies = p.policies || [];
+      db.checks = p.checks || {};
     } else {
       var have = {};
       for (var i = 0; i < db.events.length; i++) { have[db.events[i].id] = 1; }
@@ -488,7 +815,19 @@
           added++;
         }
       }
-      toast('合并完成，新增 ' + added + ' 条');
+      if (p.policies && p.policies.length) {
+        var haveP = {};
+        for (var m = 0; m < db.policies.length; m++) { haveP[db.policies[m].id] = 1; }
+        for (var n = 0; n < p.policies.length; n++) {
+          if (!haveP[p.policies[n].id]) { db.policies.push(p.policies[n]); }
+        }
+      }
+      if (p.checks) {
+        for (var kk in p.checks) {
+          if (p.checks.hasOwnProperty(kk)) { db.checks[kk] = p.checks[kk]; }
+        }
+      }
+      toast('合并完成，新增 ' + added + ' 条记录');
     }
     sortInPlace();
     saveNow();
@@ -501,6 +840,7 @@
   function renderAll() {
     if (view === 'today') { renderToday(); }
     else if (view === 'log') { renderLog(); }
+    else if (view === 'policy') { renderPolicies(); }
     else { renderData(); }
     var tabs = document.querySelectorAll('.tab');
     for (var i = 0; i < tabs.length; i++) {
@@ -548,6 +888,16 @@
         return;
       }
 
+      hit = t.closest('[data-check]');
+      if (hit) { toggleCheck(hit.getAttribute('data-check')); return; }
+
+      hit = t.closest('[data-pol]');
+      if (hit) {
+        var pol = findPolicy(hit.getAttribute('data-pol'));
+        if (pol) { openPolicySheet(pol); }
+        return;
+      }
+
       hit = t.closest('[data-id]');
       if (hit) {
         var ev = findEvent(hit.getAttribute('data-id'));
@@ -567,6 +917,7 @@
           openSheet({ mode: 'new', t: base, cat: 'study' });
           break;
         }
+        case 'polAdd': openPolicySheet(null); break;
         case 'copyExport': copyExport(); break;
         case 'shareExport': shareExport(); break;
         case 'clearAll': clearAll(); break;
@@ -634,6 +985,8 @@
 
     // 兼容旧数据
     if (!db.cats || !db.cats.length) { db.cats = DEFAULT_CATS.slice(); }
+    if (!db.policies) { db.policies = []; }
+    if (!db.checks) { db.checks = {}; }
 
     bind();
     renderAll();

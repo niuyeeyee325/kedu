@@ -1,5 +1,5 @@
 /* 刻度 · sw.js —— 离线缓存 */
-var CACHE = 'kedu-v1';
+var CACHE = 'kedu-v2';
 var ASSETS = [
   './',
   './index.html',

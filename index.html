@@ -64,6 +64,17 @@
     <button class="btn wide" id="logAdd">＋ 补记一段</button>
   </section>
 
+  <!-- 国策 -->
+  <section id="view-policy" class="view">
+    <div class="pol-head">
+      <div class="pol-sum" id="polSummary">还没有生效的国策</div>
+      <p class="hint" style="margin:0">能自动判的会自己打勾，判不了的你自己点。做不到不清零。</p>
+    </div>
+    <div id="polList"></div>
+    <button class="btn wide" id="polAdd">＋ 新增国策</button>
+    <p class="hint tiny">国策只决定「怎么算做到」，永远不会删你的记录。</p>
+  </section>
+
   <!-- 数据 -->
   <section id="view-data" class="view">
     <h2 class="h">概览</h2>
@@ -96,12 +107,13 @@
     <h2 class="h">清空</h2>
     <button class="btn danger wide" id="clearAll">清空所有记录</button>
 
-    <p class="hint tiny">刻度 v0.1 · 数据只存在这台设备，不上传任何服务器。</p>
+    <p class="hint tiny" id="verText">刻度 v0.2</p>
   </section>
 
   <nav class="tabbar">
     <button class="tab on" data-view="today">今天</button>
     <button class="tab" data-view="log">记录</button>
+    <button class="tab" data-view="policy">国策</button>
     <button class="tab" data-view="data">数据</button>
   </nav>
 </div>

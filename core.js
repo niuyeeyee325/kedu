@@ -144,6 +144,150 @@
     return d.getTime();
   }
 
+  function dayKey(ts) {
+    var d = new Date(startOfDay(ts));
+    return '' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate());
+  }
+
+  function overlap(a, b, cs, ce) {
+    var s = Math.max(a, cs);
+    var e = Math.min(b, ce);
+    return e > s ? e - s : 0;
+  }
+
+  /* 国策判定。
+   * p.check = { kind, arg }
+   * ctx = { segs, dayTs, cutoff, isToday, manual }
+   * 返回 { ok: true|false|null, label }，null 表示今天还没到判定时候。
+   */
+  function policyStatus(p, ctx) {
+    var check = (p && p.check) || { kind: 'manual' };
+    var segs = ctx.segs || [];
+    var dayTs = ctx.dayTs;
+    var cutoff = typeof ctx.cutoff === 'number' ? ctx.cutoff : dayTs + DAY;
+    var isToday = !!ctx.isToday;
+    var dayEnd = dayTs + DAY;
+    var sum = summarize(segs);
+    var by = sum.by;
+    var i;
+
+    switch (check.kind) {
+      case 'manual':
+        if (ctx.manual) { return { ok: true, label: '已打卡' }; }
+        if (isToday) { return { ok: null, label: '待打卡' }; }
+        return { ok: false, label: '没打卡' };
+
+      case 'lie_before': {
+        var t1 = atDayTime(dayTs, parseHHMM(check.arg) === null ? 1350 : parseHHMM(check.arg));
+        var last = null;
+        for (i = 0; i < segs.length; i++) {
+          if (segs[i].cat === 'idle' && segs[i].start >= dayTs + 18 * 3600000) { last = segs[i]; }
+        }
+        if (last && last.start <= t1) { return { ok: true, label: fmtTime(last.start) + ' 躺下' }; }
+        if (cutoff > t1) { return { ok: false, label: '还没躺下' }; }
+        return { ok: null, label: '待判定' };
+      }
+
+      case 'no_video_after': {
+        var t2 = atDayTime(dayTs, parseHHMM(check.arg) === null ? 1380 : parseHHMM(check.arg));
+        var v = 0;
+        for (i = 0; i < segs.length; i++) {
+          if (segs[i].cat === 'video') { v += overlap(segs[i].start, segs[i].end, t2, dayEnd); }
+        }
+        if (v > 60000) { return { ok: false, label: '刷了 ' + fmtDur(v) }; }
+        if (cutoff > t2) { return { ok: true, label: '守住了' }; }
+        return { ok: null, label: '待判定' };
+      }
+
+      case 'wake_clear': {
+        var n1 = parseInt(check.arg, 10);
+        if (!(n1 > 0)) { n1 = 30; }
+        var wake = null;
+        for (i = 0; i < segs.length; i++) {
+          if (segs[i].cat !== 'idle') { wake = segs[i].start; break; }
+        }
+        if (wake === null) { return { ok: null, label: '今天还没记录' }; }
+        var until = wake + n1 * MIN;
+        var bad = 0;
+        for (i = 0; i < segs.length; i++) {
+          var k = segs[i].cat;
+          if (k === 'video' || k === 'game' || k === 'social') {
+            bad += overlap(segs[i].start, segs[i].end, wake, until);
+          }
+        }
+        if (bad > 60000) { return { ok: false, label: '起床后用了 ' + fmtDur(bad) }; }
+        if (cutoff < until) { return { ok: null, label: '待判定' }; }
+        return { ok: true, label: '守住了' };
+      }
+
+      case 'focus_min': {
+        var n2 = parseInt(check.arg, 10);
+        if (!(n2 > 0)) { n2 = 60; }
+        var s = by.study || 0;
+        var lab = fmtDur(s) + ' / ' + n2 + '分';
+        if (s >= n2 * MIN) { return { ok: true, label: lab }; }
+        if (cutoff >= dayEnd - 1) { return { ok: false, label: lab }; }
+        return { ok: null, label: lab };
+      }
+
+      case 'video_max': {
+        var n3 = parseInt(check.arg, 10);
+        if (!(n3 >= 0)) { n3 = 60; }
+        var vv = by.video || 0;
+        var lab2 = fmtDur(vv) + ' / ' + n3 + '分';
+        if (vv > n3 * MIN) { return { ok: false, label: lab2 }; }
+        if (cutoff >= dayEnd - 1) { return { ok: true, label: lab2 }; }
+        return { ok: null, label: lab2 };
+      }
+
+      default:
+        return { ok: null, label: '未知规则' };
+    }
+  }
+
+  /* 把扁平列表按 parent 拼成树，返回 [{p, depth}]，孤儿节点当根处理 */
+  function buildTree(list) {
+    var ids = {};
+    var i;
+    for (i = 0; i < list.length; i++) { ids[list[i].id] = 1; }
+    var kids = {};
+    for (i = 0; i < list.length; i++) {
+      var pid = list[i].parent || '';
+      if (pid && !ids[pid]) { pid = ''; }
+      (kids[pid] = kids[pid] || []).push(list[i]);
+    }
+    var out = [];
+    var guard = 0;
+    (function walk(parent, depth) {
+      var arr = kids[parent] || [];
+      arr.sort(function (a, b) { return (a.created || 0) - (b.created || 0); });
+      for (var j = 0; j < arr.length; j++) {
+        if (guard++ > 500) { return; }
+        out.push({ p: arr[j], depth: depth });
+        if (depth < 5) { walk(arr[j].id, depth + 1); }
+      }
+    })('', 0);
+    return out;
+  }
+
+  function descendantsOf(list, id) {
+    var out = {};
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (var i = 0; i < list.length; i++) {
+        var p = list[i];
+        if (p.id === id) { continue; }
+        var pid = p.parent || '';
+        if (pid && (pid === id || out[pid]) && !out[p.id]) {
+          out[p.id] = 1;
+          changed = true;
+        }
+      }
+    }
+    return out;
+  }
+
   return {
     MIN: MIN,
     DAY: DAY,
@@ -161,6 +305,10 @@
     findGap: findGap,
     toHHMM: toHHMM,
     parseHHMM: parseHHMM,
-    atDayTime: atDayTime
+    atDayTime: atDayTime,
+    dayKey: dayKey,
+    policyStatus: policyStatus,
+    buildTree: buildTree,
+    descendantsOf: descendantsOf
   };
 });
