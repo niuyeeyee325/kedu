@@ -1,5 +1,10 @@
-/* 刻度 · sw.js —— 离线缓存 */
-var CACHE = 'kedu-v2';
+/* 刻度 · sw.js
+ * 策略：network-first（3 秒超时回退缓存）
+ * 这样以后更新，只要联网打开一次就是最新，不会再被旧缓存卡住。
+ * 每次发版只需把 CACHE 的版本号加一。
+ */
+var CACHE = 'kedu-v3';
+
 var ASSETS = [
   './',
   './index.html',
@@ -14,7 +19,7 @@ var ASSETS = [
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE).then(function (c) {
-      return c.addAll(ASSETS);
+      return c.addAll(ASSETS).catch(function () { /* 个别文件失败不影响安装 */ });
     }).then(function () {
       return self.skipWaiting();
     })
@@ -25,7 +30,7 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (k) {
-        if (k !== CACHE) { return caches.delete(k); }
+        return k === CACHE ? null : caches.delete(k);
       }));
     }).then(function () {
       return self.clients.claim();
@@ -33,15 +38,30 @@ self.addEventListener('activate', function (e) {
   );
 });
 
+function timeout(ms) {
+  return new Promise(function (resolve, reject) {
+    setTimeout(function () { reject(new Error('timeout')); }, ms);
+  });
+}
+
 self.addEventListener('fetch', function (e) {
-  if (e.request.method !== 'GET') { return; }
+  var req = e.request;
+  if (req.method !== 'GET') { return; }
+
   e.respondWith(
-    caches.match(e.request).then(function (hit) {
-      if (hit) { return hit; }
-      return fetch(e.request).then(function (res) {
-        return res;
-      }).catch(function () {
-        return caches.match('./index.html');
+    Promise.race([fetch(req), timeout(3000)]).then(function (res) {
+      if (res && res.ok) {
+        var copy = res.clone();
+        caches.open(CACHE).then(function (c) { c.put(req, copy); });
+      }
+      return res;
+    }).catch(function () {
+      return caches.match(req).then(function (hit) {
+        if (hit) { return hit; }
+        if (req.mode === 'navigate') {
+          return caches.match('./index.html', { ignoreSearch: true });
+        }
+        return new Response('', { status: 504, statusText: 'offline' });
       });
     })
   );
