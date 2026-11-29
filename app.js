@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.3';
+  var APP_VERSION = 'v0.4';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '学习/工作', color: '#3b82f6' },
@@ -42,6 +42,9 @@
   var sheet = null;
   var polSheet = null;
   var catSheet = null;
+  var courseSheet = null;
+  var mkSheet = null;
+  var mkFilter = 'due';
   var trendRange = 7;
   var gapSkipFor = '';
   var renderedDay = 0;
@@ -72,7 +75,11 @@
   /* ---------------- 存储 ---------------- */
 
   function blankDB() {
-    return { v: 2, cats: DEFAULT_CATS.slice(), events: [], policies: [], checks: {}, created: Date.now() };
+    return {
+      v: 3, cats: DEFAULT_CATS.slice(), events: [],
+      policies: [], checks: {}, courses: [], mistakes: [],
+      created: Date.now()
+    };
   }
 
   function load() {
@@ -88,6 +95,8 @@
       if (!p.cats || !p.cats.length) { p.cats = DEFAULT_CATS.slice(); }
       if (!p.policies) { p.policies = []; }
       if (!p.checks) { p.checks = {}; }
+      if (!p.courses) { p.courses = []; }
+      if (!p.mistakes) { p.mistakes = []; }
       return p;
     } catch (e) {
       return blankDB();
@@ -358,6 +367,8 @@
     }
     if (!rl) { rl = '<div class="empty">还没有记录。点上面的按钮就能开始。</div>'; }
     $('recentList').innerHTML = rl;
+
+    renderCourseBar(last);
   }
 
   function updateNowOnly() {
@@ -525,6 +536,393 @@
     }
     $('polList').innerHTML = h;
     $('polSummary').textContent = active ? ('今天 ' + done + ' / ' + active + ' 达成') : '还没有生效的国策';
+  }
+
+  /* ---------------- 课程库 ---------------- */
+
+  function findCourse(id) {
+    var list = db.courses || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) { return list[i]; }
+    }
+    return null;
+  }
+
+  function renderCourseBar(last) {
+    var bar = $('courseBar');
+    var courses = db.courses || [];
+    if (!last || !courses.length) {
+      bar.hidden = true;
+      return;
+    }
+    var used = courses.slice().sort(function (a, b) {
+      return (b.used || 0) - (a.used || 0);
+    }).slice(0, 6);
+    var ch = '';
+    for (var i = 0; i < used.length; i++) {
+      var on = (last.title === used[i].name) ? ' on' : '';
+      ch += '<button class="chip small' + on + '" data-course="' + esc(used[i].id) + '">' +
+            esc(used[i].name) + '</button>';
+    }
+    $('courseChips').innerHTML = ch;
+    bar.hidden = false;
+  }
+
+  function attachCourse(id) {
+    var c = findCourse(id);
+    if (!c || !db.events.length) { return; }
+    var last = db.events[db.events.length - 1];
+    if (last.title === c.name) {
+      last.title = '';
+      toast('已取消');
+    } else {
+      last.title = c.name;
+      c.used = Date.now();
+      toast('挂上了：' + c.name);
+    }
+    saveNow();
+    renderAll();
+  }
+
+  function renderCourseList() {
+    var list = db.courses || [];
+    var h = '';
+    for (var i = 0; i < list.length; i++) {
+      h += '<div class="row tap" data-courserow="' + esc(list[i].id) + '">' +
+             '<span class="row-main"><b>' + esc(list[i].name) + '</b>' +
+             '<em>' + (list[i].used ? '上次 ' + C.fmtDate(list[i].used) : '还没用过') + '</em></span>' +
+             '<span class="row-time">›</span></div>';
+    }
+    $('courseList').innerHTML = h || '<div class="empty">还没有课程，先加几门</div>';
+  }
+
+  function openCourseSheet(c) {
+    var isNew = !c;
+    var cur = c || { id: '', name: '' };
+    courseSheet = { mode: isNew ? 'new' : 'edit', oldId: cur.id };
+
+    var html =
+      '<div class="sheet-mask" data-close="1"></div>' +
+      '<div class="sheet-panel">' +
+        '<div class="grip"></div>' +
+        '<h3>' + (isNew ? '新增课程' : '编辑课程') + '</h3>' +
+        '<div class="label">名字</div>' +
+        '<input id="courseName" type="text" maxlength="60" placeholder="例如：线代 第3讲" value="' + esc(cur.name) + '">' +
+        '<div class="sheet-actions">' +
+          (isNew ? '' : '<button class="btn danger" id="courseDel">删除</button>') +
+          '<button class="btn" data-close="1">取消</button>' +
+          '<button class="btn primary" id="courseSave">保存</button>' +
+        '</div>' +
+        (isNew ? '' : '<p class="hint tiny">删除只影响课程库，已经记在时间轴上的标题不会变。</p>') +
+      '</div>';
+
+    var el = $('sheet');
+    el.innerHTML = html;
+    el.className = 'sheet';
+    void el.offsetHeight;
+    el.className = 'sheet open';
+    bindCourseSheet();
+  }
+
+  function openBulkSheet() {
+    courseSheet = { mode: 'bulk', oldId: '' };
+    var html =
+      '<div class="sheet-mask" data-close="1"></div>' +
+      '<div class="sheet-panel">' +
+        '<div class="grip"></div>' +
+        '<h3>批量添加课程</h3>' +
+        '<p class="hint" style="margin:0 0 8px">一行一个。可以直接从电脑上复制文件名，通过 QQ 发到 iPad 再粘进来。<br>重复的会自动跳过，最多 200 条。</p>' +
+        '<textarea id="bulkText" rows="8" placeholder="线代 第1讲&#10;线代 第2讲&#10;概率论 第3章"></textarea>' +
+        '<div class="sheet-actions">' +
+          '<button class="btn" data-close="1">取消</button>' +
+          '<button class="btn primary" id="bulkGo">导入</button>' +
+        '</div>' +
+      '</div>';
+    var el = $('sheet');
+    el.innerHTML = html;
+    el.className = 'sheet';
+    void el.offsetHeight;
+    el.className = 'sheet open';
+    bindCourseSheet();
+  }
+
+  function closeCourseSheet() {
+    var el = $('sheet');
+    el.className = 'sheet';
+    courseSheet = null;
+    setTimeout(function () { if (!courseSheet) { el.innerHTML = ''; } }, 260);
+  }
+
+  function saveCourse() {
+    if (!courseSheet) { return; }
+    var name = ($('courseName').value || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!name) { toast('给它起个名字'); return; }
+    if (courseSheet.mode === 'new') {
+      db.courses.push({ id: 'k' + Date.now().toString(36).slice(-5), name: name, created: Date.now(), used: 0 });
+    } else {
+      for (var i = 0; i < db.courses.length; i++) {
+        if (db.courses[i].id === courseSheet.oldId) { db.courses[i].name = name; }
+      }
+    }
+    saveNow();
+    closeCourseSheet();
+    renderAll();
+    toast('已保存');
+  }
+
+  function deleteCourse() {
+    if (!courseSheet) { return; }
+    var id = courseSheet.oldId;
+    if (!window.confirm('从课程库里删掉这一门？')) { return; }
+    db.courses = db.courses.filter(function (c) { return c.id !== id; });
+    saveNow();
+    closeCourseSheet();
+    renderAll();
+    toast('已删除');
+  }
+
+  function importBulk() {
+    var names = C.parseCourseList($('bulkText').value);
+    if (!names.length) { toast('没读到内容'); return; }
+    var have = {};
+    for (var i = 0; i < db.courses.length; i++) { have[db.courses[i].name] = 1; }
+    var added = 0;
+    for (var j = 0; j < names.length; j++) {
+      if (have[names[j]]) { continue; }
+      db.courses.push({
+        id: 'k' + Date.now().toString(36).slice(-5) + j,
+        name: names[j],
+        created: Date.now(),
+        used: 0
+      });
+      have[names[j]] = 1;
+      added++;
+    }
+    saveNow();
+    closeCourseSheet();
+    renderAll();
+    toast(added ? ('加了 ' + added + ' 门课') : '都已经有了');
+  }
+
+  function bindCourseSheet() {
+    var el = $('sheet');
+    el.onclick = function (e) {
+      var t = e.target;
+      if (!t || !t.closest) { return; }
+      if (t.getAttribute && t.getAttribute('data-close')) { closeCourseSheet(); return; }
+      var b = t.closest('button');
+      if (!b) { return; }
+      if (b.id === 'courseSave') { saveCourse(); return; }
+      if (b.id === 'courseDel') { deleteCourse(); return; }
+      if (b.id === 'bulkGo') { importBulk(); return; }
+    };
+  }
+
+  /* ---------------- 错题本 ---------------- */
+
+  function findMistake(id) {
+    var list = db.mistakes || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) { return list[i]; }
+    }
+    return null;
+  }
+
+  function dueLabel(m, now) {
+    if (!m) { return ''; }
+    if (m.state === 'done') { return '已掌握'; }
+    var d = m.due || 0;
+    if (d <= now) { return '该看了'; }
+    var days = Math.ceil((d - now) / C.DAY);
+    if (days <= 0) { return '今天'; }
+    if (days === 1) { return '明天'; }
+    return days + ' 天后';
+  }
+
+  function renderMistakes() {
+    var now = Date.now();
+    var all = db.mistakes || [];
+    var list = C.sortMistakes(all, now);
+    var due = 0;
+    for (var i = 0; i < all.length; i++) {
+      if (C.isDue(all[i], now)) { due++; }
+    }
+    $('mkSummary').textContent = due ? ('今天要复习 ' + due + ' 道') : '今天没有要复习的';
+
+    var h = '';
+    var shown = 0;
+    for (var j = 0; j < list.length; j++) {
+      var m = list[j];
+      if (mkFilter === 'due' && !C.isDue(m, now)) { continue; }
+      if (mkFilter === 'done' && m.state !== 'done') { continue; }
+      shown++;
+      h += '<div class="row tap" data-mk="' + esc(m.id) + '">' +
+             '<span class="mk-subject">' + esc(m.subject || '未分科') + '</span>' +
+             '<span class="row-main"><b>' + esc(m.q) + '</b>' +
+             (m.why ? '<em>' + esc(m.why) + '</em>' : '') + '</span>' +
+             '<span class="row-time">' + (m.reps ? m.reps + '次 · ' : '') + dueLabel(m, now) + '</span>' +
+           '</div>';
+    }
+    if (!shown) {
+      h = '<div class="empty">' + (mkFilter === 'due' ? '今天没有要复习的' : '这里还是空的') + '</div>';
+    }
+    $('mkList').innerHTML = h;
+
+    var bs = document.querySelectorAll('#mkFilter button');
+    for (var k = 0; k < bs.length; k++) {
+      bs[k].className = bs[k].getAttribute('data-mkfilter') === mkFilter ? 'on' : '';
+    }
+  }
+
+  function openMistakeSheet(m) {
+    var isNew = !m;
+    var cur = m || { id: '', subject: '', q: '', why: '', reps: 0, due: 0 };
+    mkSheet = { mode: isNew ? 'new' : 'edit', oldId: cur.id };
+
+    var subs = {};
+    for (var i = 0; i < (db.mistakes || []).length; i++) {
+      var s = db.mistakes[i].subject;
+      if (s) { subs[s] = 1; }
+    }
+    var chips = '';
+    for (var key in subs) {
+      if (!subs.hasOwnProperty(key)) { continue; }
+      chips += '<button class="chip small" data-subject="' + esc(key) + '">' + esc(key) + '</button>';
+    }
+
+    var info = '';
+    if (!isNew) {
+      info = '<p class="hint tiny">复习过 ' + (cur.reps || 0) + ' 次 · 下次 ' + dueLabel(cur, Date.now()) + '</p>';
+    }
+
+    var html =
+      '<div class="sheet-mask" data-close="1"></div>' +
+      '<div class="sheet-panel">' +
+        '<div class="grip"></div>' +
+        '<h3>' + (isNew ? '记一道错题' : '这道错题') + '</h3>' +
+        '<div class="label">题号 / 题目</div>' +
+        '<input id="mkQ" type="text" maxlength="80" placeholder="例如：线代 3.2 例5" value="' + esc(cur.q) + '">' +
+        '<div class="label">错在哪（可选）</div>' +
+        '<input id="mkWhy" type="text" maxlength="80" placeholder="例如：转置符号搞反" value="' + esc(cur.why) + '">' +
+        '<div class="label">科目</div>' +
+        '<input id="mkSubject" type="text" maxlength="8" placeholder="例如：线代" value="' + esc(cur.subject) + '">' +
+        (chips ? '<div class="chips small-chips">' + chips + '</div>' : '') +
+        info +
+        (isNew ? '' :
+          '<div class="review-actions">' +
+            '<button class="btn" id="mkAgain">还是不会</button>' +
+            '<button class="btn primary" id="mkGood">记住了</button>' +
+          '</div>') +
+        '<div class="sheet-actions">' +
+          (isNew ? '' : '<button class="btn danger" id="mkDel">删除</button>') +
+          '<button class="btn" data-close="1">取消</button>' +
+          '<button class="btn primary" id="mkSave">保存</button>' +
+        '</div>' +
+      '</div>';
+
+    var el = $('sheet');
+    el.innerHTML = html;
+    el.className = 'sheet';
+    void el.offsetHeight;
+    el.className = 'sheet open';
+    bindMkSheet();
+  }
+
+  function closeMkSheet() {
+    var el = $('sheet');
+    el.className = 'sheet';
+    mkSheet = null;
+    setTimeout(function () { if (!mkSheet) { el.innerHTML = ''; } }, 260);
+  }
+
+  function saveMistake() {
+    if (!mkSheet) { return; }
+    var q = ($('mkQ').value || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!q) { toast('至少写个题号'); return; }
+    var why = ($('mkWhy').value || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    var subject = ($('mkSubject').value || '').replace(/\s+/g, ' ').trim().slice(0, 8);
+    var now = Date.now();
+
+    if (mkSheet.mode === 'new') {
+      db.mistakes.push({
+        id: 'm' + now.toString(36) + Math.random().toString(36).slice(2, 4),
+        subject: subject,
+        q: q,
+        why: why,
+        created: now,
+        reps: 0,
+        due: C.mistakeDueAt(0, now),
+        lastAt: 0,
+        state: 'open'
+      });
+    } else {
+      var m = findMistake(mkSheet.oldId);
+      if (!m) { closeMkSheet(); return; }
+      m.q = q;
+      m.why = why;
+      m.subject = subject;
+    }
+    saveNow();
+    closeMkSheet();
+    renderMistakes();
+    toast('已保存');
+  }
+
+  function deleteMistake() {
+    if (!mkSheet) { return; }
+    if (!window.confirm('删掉这道错题？')) { return; }
+    var id = mkSheet.oldId;
+    db.mistakes = db.mistakes.filter(function (m) { return m.id !== id; });
+    saveNow();
+    closeMkSheet();
+    renderMistakes();
+    toast('已删除');
+  }
+
+  function reviewMistake(good) {
+    if (!mkSheet) { return; }
+    var m = findMistake(mkSheet.oldId);
+    if (!m) { return; }
+    var now = Date.now();
+    if (good) {
+      m.reps = (m.reps || 0) + 1;
+      m.lastAt = now;
+      if (m.reps >= 8) {
+        m.state = 'done';
+        m.due = now;
+        toast('八次都记住了，收进「已掌握」');
+      } else {
+        m.due = C.mistakeDueAt(m.reps, now);
+        toast('下次 ' + dueLabel(m, now));
+      }
+    } else {
+      m.reps = 0;
+      m.lastAt = now;
+      m.due = now;
+      toast('打回重来，一会儿再看一遍');
+    }
+    saveNow();
+    closeMkSheet();
+    renderMistakes();
+  }
+
+  function bindMkSheet() {
+    var el = $('sheet');
+    el.onclick = function (e) {
+      var t = e.target;
+      if (!t || !t.closest) { return; }
+      if (t.getAttribute && t.getAttribute('data-close')) { closeMkSheet(); return; }
+
+      var sj = t.closest('[data-subject]');
+      if (sj) { $('mkSubject').value = sj.getAttribute('data-subject'); return; }
+
+      var b = t.closest('button');
+      if (!b) { return; }
+      if (b.id === 'mkSave') { saveMistake(); return; }
+      if (b.id === 'mkDel') { deleteMistake(); return; }
+      if (b.id === 'mkGood') { reviewMistake(true); return; }
+      if (b.id === 'mkAgain') { reviewMistake(false); return; }
+    };
   }
 
   /* ---------------- 分类管理 ---------------- */
@@ -743,6 +1141,8 @@
       events: db.events,
       policies: db.policies || [],
       checks: db.checks || {},
+      courses: db.courses || [],
+      mistakes: db.mistakes || [],
       created: db.created,
       exported: Date.now()
     });
@@ -769,6 +1169,7 @@
     $('verText').textContent = '刻度 ' + APP_VERSION + ' · 数据只存在这台设备，不上传任何服务器';
 
     renderCatManager();
+    renderCourseList();
 
     var bar = $('backupBar');
     var last = db.lastExport || 0;
@@ -1090,6 +1491,8 @@
       if (p.cats && p.cats.length) { db.cats = p.cats; }
       db.policies = p.policies || [];
       db.checks = p.checks || {};
+      db.courses = p.courses || [];
+      db.mistakes = p.mistakes || [];
     } else {
       var have = {};
       for (var i = 0; i < db.events.length; i++) { have[db.events[i].id] = 1; }
@@ -1113,6 +1516,20 @@
           if (p.checks.hasOwnProperty(kk)) { db.checks[kk] = p.checks[kk]; }
         }
       }
+      if (p.courses && p.courses.length) {
+        var haveC = {};
+        for (var a1 = 0; a1 < db.courses.length; a1++) { haveC[db.courses[a1].id] = 1; }
+        for (var a2 = 0; a2 < p.courses.length; a2++) {
+          if (!haveC[p.courses[a2].id]) { db.courses.push(p.courses[a2]); }
+        }
+      }
+      if (p.mistakes && p.mistakes.length) {
+        var haveM = {};
+        for (var b1 = 0; b1 < db.mistakes.length; b1++) { haveM[db.mistakes[b1].id] = 1; }
+        for (var b2 = 0; b2 < p.mistakes.length; b2++) {
+          if (!haveM[p.mistakes[b2].id]) { db.mistakes.push(p.mistakes[b2]); }
+        }
+      }
       toast('合并完成，新增 ' + added + ' 条记录');
     }
     sortInPlace();
@@ -1127,6 +1544,7 @@
     if (view === 'today') { renderToday(); }
     else if (view === 'log') { renderLog(); }
     else if (view === 'policy') { renderPolicies(); }
+    else if (view === 'mistake') { renderMistakes(); }
     else { renderData(); }
     var tabs = document.querySelectorAll('.tab');
     for (var i = 0; i < tabs.length; i++) {
@@ -1186,6 +1604,30 @@
         return;
       }
 
+      hit = t.closest('[data-course]');
+      if (hit) { attachCourse(hit.getAttribute('data-course')); return; }
+
+      hit = t.closest('[data-courserow]');
+      if (hit) {
+        var kc = findCourse(hit.getAttribute('data-courserow'));
+        if (kc) { openCourseSheet(kc); }
+        return;
+      }
+
+      hit = t.closest('[data-mkfilter]');
+      if (hit) {
+        mkFilter = hit.getAttribute('data-mkfilter');
+        renderMistakes();
+        return;
+      }
+
+      hit = t.closest('[data-mk]');
+      if (hit) {
+        var mm = findMistake(hit.getAttribute('data-mk'));
+        if (mm) { openMistakeSheet(mm); }
+        return;
+      }
+
       hit = t.closest('[data-catrow]');
       if (hit) {
         var ci = catIndex(hit.getAttribute('data-catrow'));
@@ -1228,6 +1670,9 @@
         }
         case 'polAdd': openPolicySheet(null); break;
         case 'catAdd': openCatSheet(null); break;
+        case 'courseAdd': openCourseSheet(null); break;
+        case 'courseBulk': openBulkSheet(); break;
+        case 'mkAdd': openMistakeSheet(null); break;
         case 'copyExport': copyExport(); break;
         case 'shareExport': shareExport(); break;
         case 'clearAll': clearAll(); break;
@@ -1300,6 +1745,8 @@
     if (!db.cats || !db.cats.length) { db.cats = DEFAULT_CATS.slice(); }
     if (!db.policies) { db.policies = []; }
     if (!db.checks) { db.checks = {}; }
+    if (!db.courses) { db.courses = []; }
+    if (!db.mistakes) { db.mistakes = []; }
 
     bind();
     renderAll();

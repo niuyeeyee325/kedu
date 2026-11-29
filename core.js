@@ -319,6 +319,46 @@
     return n;
   }
 
+  /* 复习间隔（天）：第一次成功半天后再看一遍，之后逐步拉开 */
+  var MISTAKE_SPACE = [0.5, 1, 2, 4, 7, 15, 30, 60];
+
+  function mistakeDueAt(reps, fromTs) {
+    var i = Math.min(Math.max(reps, 0), MISTAKE_SPACE.length - 1);
+    return fromTs + MISTAKE_SPACE[i] * DAY;
+  }
+
+  function isDue(m, now) {
+    if (!m || m.state === 'done') { return false; }
+    return (m.due || 0) <= now;
+  }
+
+  function sortMistakes(list, now) {
+    return list.slice().sort(function (a, b) {
+      var ad = a.state === 'done' ? 2 : (isDue(a, now) ? 0 : 1);
+      var bd = b.state === 'done' ? 2 : (isDue(b, now) ? 0 : 1);
+      if (ad !== bd) { return ad - bd; }
+      if (ad === 0) { return (a.due || 0) - (b.due || 0); }
+      return (b.created || 0) - (a.created || 0);
+    });
+  }
+
+  /* 把一段以换行分隔的文本变成课程名列表 */
+  function parseCourseList(text) {
+    var lines = String(text || '').split(/[\r\n]+/);
+    var out = [];
+    var seen = {};
+    for (var i = 0; i < lines.length; i++) {
+      var s = lines[i].replace(/\s+/g, ' ').trim();
+      if (!s) { continue; }
+      s = s.slice(0, 60);
+      if (seen[s]) { continue; }
+      seen[s] = 1;
+      out.push(s);
+      if (out.length >= 200) { break; }
+    }
+    return out;
+  }
+
   return {
     MIN: MIN,
     DAY: DAY,
@@ -342,6 +382,11 @@
     buildTree: buildTree,
     descendantsOf: descendantsOf,
     dailyTotals: dailyTotals,
-    recordedStreak: recordedStreak
+    recordedStreak: recordedStreak,
+    MISTAKE_SPACE: MISTAKE_SPACE,
+    mistakeDueAt: mistakeDueAt,
+    isDue: isDue,
+    sortMistakes: sortMistakes,
+    parseCourseList: parseCourseList
   };
 });

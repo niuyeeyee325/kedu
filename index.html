@@ -26,6 +26,11 @@
       <div class="now-title" id="nowTitle"></div>
     </div>
 
+    <div class="course-bar" id="courseBar" hidden>
+      <span class="cb-label">在看什么</span>
+      <div class="chips" id="courseChips"></div>
+    </div>
+
     <div class="cats" id="catGrid"></div>
 
     <div class="gap-banner" id="gapBanner" hidden>
@@ -88,6 +93,21 @@
     <p class="hint tiny">国策只决定「怎么算做到」，永远不会删你的记录。</p>
   </section>
 
+  <!-- 错题 -->
+  <section id="view-mistake" class="view">
+    <div class="mk-head">
+      <div class="mk-sum" id="mkSummary">今天没有要复习的</div>
+      <button class="mini" id="mkAdd">＋ 记一道</button>
+    </div>
+    <div class="seg-tabs2" id="mkFilter">
+      <button data-mkfilter="due" class="on">待复习</button>
+      <button data-mkfilter="all">全部</button>
+      <button data-mkfilter="done">已掌握</button>
+    </div>
+    <div class="list" id="mkList"></div>
+    <p class="hint tiny">「记住了」把下次复习往后推：半天 → 1 天 → 2 → 4 → 7 → 15 → 30 天，八次之后收进「已掌握」。「还是不会」直接打回今天。</p>
+  </section>
+
   <!-- 数据 -->
   <section id="view-data" class="view">
     <div class="warnbar" id="backupBar" hidden></div>
@@ -119,6 +139,14 @@
     <h2 class="h">装到桌面</h2>
     <p class="hint">用 Safari 打开本页 → 点底部「分享」→「添加到主屏幕」。从桌面图标进入后即可断网使用。</p>
 
+    <h2 class="h">课程库</h2>
+    <p class="hint">点「网课」之后，从这儿挑一个挂上去。可以一次粘一批。</p>
+    <div class="list" id="courseList"></div>
+    <div class="btn-row">
+      <button class="btn" id="courseAdd">＋ 新增课程</button>
+      <button class="btn" id="courseBulk">批量粘贴</button>
+    </div>
+
     <h2 class="h">分类</h2>
     <p class="hint">点一条可以改名、换色、排序。用不上的归档就好，历史记录不会丢。</p>
     <div class="list" id="catManager"></div>
@@ -134,6 +162,7 @@
     <button class="tab on" data-view="today">今天</button>
     <button class="tab" data-view="log">记录</button>
     <button class="tab" data-view="policy">国策</button>
+    <button class="tab" data-view="mistake">错题</button>
     <button class="tab" data-view="data">数据<i class="badge" id="tabBadge" hidden></i></button>
   </nav>
 </div>
