@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="刻度">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#f5f5f2">
+<title>刻度</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <!-- 今天 -->
+  <section id="view-today" class="view active">
+    <div id="nowCard" class="now-card">
+      <div class="now-label">现在</div>
+      <div class="now-cat" id="nowCat">还没有记录</div>
+      <div class="now-dur" id="nowDur"></div>
+      <div class="now-title" id="nowTitle"></div>
+    </div>
+
+    <div class="cats" id="catGrid"></div>
+
+    <div class="gap-banner" id="gapBanner" hidden>
+      <span id="gapText"></span>
+      <div class="gap-actions">
+        <button class="mini" data-gap="fill">记一段</button>
+        <button class="mini ghost" data-gap="skip">忽略</button>
+      </div>
+    </div>
+
+    <div class="track-wrap">
+      <div class="track" id="track"></div>
+      <div class="ticks"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+    </div>
+
+    <h2 class="h">今日合计</h2>
+    <div class="mini-note" id="todayTotal"></div>
+    <div class="bars" id="todayBars"></div>
+
+    <h2 class="h">最近记录</h2>
+    <div class="list" id="recentList"></div>
+  </section>
+
+  <!-- 记录 -->
+  <section id="view-log" class="view">
+    <div class="datebar">
+      <button class="datebtn" id="logPrev">‹</button>
+      <div class="date-main">
+        <div id="logDate">—</div>
+        <div class="mini-note" id="logTotal"></div>
+      </div>
+      <button class="datebtn" id="logNext">›</button>
+    </div>
+    <button class="linkbtn" id="logTodayBtn">回到今天</button>
+    <div class="list" id="logList"></div>
+    <button class="btn wide" id="logAdd">＋ 补记一段</button>
+  </section>
+
+  <!-- 数据 -->
+  <section id="view-data" class="view">
+    <h2 class="h">概览</h2>
+    <div class="stats">
+      <div><span id="statCount">—</span><em>记录条数</em></div>
+      <div><span id="statFrom">—</span><em>最早一天</em></div>
+      <div><span id="statSize">—</span><em>数据体积</em></div>
+    </div>
+
+    <h2 class="h">导出备份</h2>
+    <p class="hint">这台 iPad 的浏览器数据有可能被系统清理，建议每周导出一次。</p>
+    <textarea id="exportBox" readonly rows="6" spellcheck="false"></textarea>
+    <div class="btn-row">
+      <button class="btn" id="copyExport">复制</button>
+      <button class="btn" id="shareExport">分享</button>
+    </div>
+
+    <h2 class="h">导入备份</h2>
+    <p class="hint">按事件 id 去重合并，不会覆盖当前记录。</p>
+    <input type="file" id="importFile" accept="application/json,text/plain,.json,.txt">
+    <textarea id="importBox" rows="4" placeholder="或者把备份内容粘到这里" spellcheck="false"></textarea>
+    <div class="btn-row">
+      <button class="btn" id="importPaste">合并导入</button>
+      <button class="btn" id="importReplacePaste">覆盖导入</button>
+    </div>
+
+    <h2 class="h">装到桌面</h2>
+    <p class="hint">用 Safari 打开本页 → 点底部「分享」→「添加到主屏幕」。从桌面图标进入后即可断网使用。</p>
+
+    <h2 class="h">清空</h2>
+    <button class="btn danger wide" id="clearAll">清空所有记录</button>
+
+    <p class="hint tiny">刻度 v0.1 · 数据只存在这台设备，不上传任何服务器。</p>
+  </section>
+
+  <nav class="tabbar">
+    <button class="tab on" data-view="today">今天</button>
+    <button class="tab" data-view="log">记录</button>
+    <button class="tab" data-view="data">数据</button>
+  </nav>
+</div>
+
+<div id="sheet" class="sheet"></div>
+<div id="toast" class="toast"></div>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
