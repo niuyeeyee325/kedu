@@ -381,3 +381,113 @@ input:focus,textarea:focus{outline:none;border-color:#b9c8f0}
 }
 .mascot img{display:block;width:100%;height:100%;object-fit:contain}
 body.show-sticker .mascot{display:block}
+
+/* ---------- 国策树 ---------- */
+.tree-scroll{
+  overflow-x:auto;-webkit-overflow-scrolling:touch;
+  margin:0 -16px;padding:2px 16px 8px;
+}
+.tree{position:relative;margin:0 auto}
+.tsvg{position:absolute;left:0;top:0;overflow:visible}
+.tsvg path{fill:none;stroke:#d9d9d3;stroke-width:1.5}
+
+.tnode{
+  position:absolute;box-sizing:border-box;
+  display:flex;flex-direction:column;justify-content:center;
+  padding:8px 11px;
+  background:var(--card);
+  border:1px solid var(--line);
+  border-radius:10px;
+}
+.tnode:active{background:var(--press,#faf9f6)}
+.tn-title{
+  font-size:13px;font-weight:500;line-height:1.25;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden;
+}
+.tn-sub{
+  font-size:10px;color:var(--muted);margin-top:3px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.tnode.st-ok{border-left:3px solid #16a34a}
+.tnode.st-ng{border-left:3px solid #dc2626}
+.tnode.st-wait{border-left:3px solid #d8d8d3}
+.tnode.st-off{opacity:.5;border-left:3px solid #c9c9c4}
+.tnode.off .tn-title{text-decoration:line-through}
+
+.tn-check{
+  position:absolute;right:6px;bottom:6px;
+  width:22px;height:22px;padding:0;line-height:20px;
+  border-radius:50%;border:1px solid #cde9d6;background:#f4fbf6;color:#15803d;
+  font:inherit;font-size:12px;text-align:center;
+}
+.tree-empty{
+  padding:30px 14px;text-align:center;
+  color:var(--muted);font-size:14px;line-height:1.8;
+}
+
+/* ---------- 外观开关 ---------- */
+.theme-chip{
+  width:18px;height:18px;border-radius:5px;flex:0 0 auto;margin-right:10px;
+  border:1px solid var(--line);
+  background:linear-gradient(135deg,#0F1216 0%,#1A1E24 55%,#F5C445 100%);
+}
+
+/* ---------- 终末地 ---------- */
+body.theme-endfield{
+  --bg:#0F1216;
+  --card:#181C22;
+  --ink:#E6E9ED;
+  --muted:#8B939C;
+  --line:#2A313A;
+  background:#0F1216;
+}
+body.theme-endfield .tabbar{background:rgba(15,18,22,.97);border-top-color:#2A313A}
+body.theme-endfield .h{color:#7C8794}
+body.theme-endfield .tsvg path{stroke:#3A424C}
+body.theme-endfield .track{
+  background:repeating-linear-gradient(45deg,#1C222A,#1C222A 6px,#232A33 6px,#232A33 12px);
+}
+body.theme-endfield .bar-track{background:#20262E}
+body.theme-endfield .pd{background:#20262E}
+body.theme-endfield .pd-ng{background:#7F3B36}
+body.theme-endfield .mk-subject{background:#20262E}
+body.theme-endfield .seg-tabs{background:#20262E}
+body.theme-endfield .seg-tabs button.on{background:#2E363F;color:#E6E9ED}
+body.theme-endfield .cat-btn.on,
+body.theme-endfield .chip.on{background:#2A323C;border-color:#3D4650}
+body.theme-endfield .cat-btn:active,
+body.theme-endfield .row.tap:active,
+body.theme-endfield .tnode:active{background:#1F252C}
+body.theme-endfield .btn{background:#1D232B;border-color:#313943;color:var(--ink)}
+body.theme-endfield .btn:active{background:#242B33}
+body.theme-endfield .btn.primary{background:#F5C445;border-color:#F5C445;color:#0F1216}
+body.theme-endfield .btn.danger{background:#2A1B1B;border-color:#4A2626;color:#FF9086}
+body.theme-endfield .mini{background:#1D232B;border-color:#313943;color:var(--ink)}
+body.theme-endfield .mini.ghost{background:transparent}
+body.theme-endfield .gap-banner,
+body.theme-endfield .warnbar{background:#2A2318;border-color:#4A3A1E;color:#E8C77B}
+body.theme-endfield .pol-check{background:#1D232B;border-color:#313943;color:#7FB2FF}
+body.theme-endfield .pol-check.done{background:#14251B;border-color:#2A4A36;color:#5FD08A}
+body.theme-endfield .tn-check{background:#14251B;border-color:#2A4A36;color:#5FD08A}
+body.theme-endfield input[type=text],
+body.theme-endfield input[type=time],
+body.theme-endfield input[type=number],
+body.theme-endfield textarea,
+body.theme-endfield select{background:#1D232B;border-color:#313943;color:var(--ink)}
+body.theme-endfield .swatch.on{border-color:#E6E9ED}
+body.theme-endfield .toast{background:rgba(230,233,237,.95);color:#0F1216}
+body.theme-endfield .empty,
+body.theme-endfield .tree-empty{color:#6F7883}
+body.theme-endfield .seg-tabs2 button.on{background:#F5C445;color:#0F1216}
+body.theme-endfield .now-card,
+body.theme-endfield .list,
+body.theme-endfield .bars,
+body.theme-endfield .track-wrap,
+body.theme-endfield .trend{background:var(--card)}
+body.theme-endfield .chip{background:#1D232B;border-color:#313943}
+body.theme-endfield .chip.on{background:#2A323C;border-color:#3D4650}
+body.theme-endfield .now-card.tap:active{background:#1F252C}
+body.theme-endfield .warn{background:#2A2318;color:#D8B36A}
+body.theme-endfield .grip{background:#333B45}
+body.theme-endfield .mascot{box-shadow:none;opacity:.94}

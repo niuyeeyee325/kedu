@@ -319,6 +319,40 @@
     return n;
   }
 
+  /* 把国策树排成「列」：深度 = 列，同列内按遍历顺序排行 */
+  function treeLayout(list) {
+    var tree = buildTree(list);
+    var rows = [];
+    var byId = {};
+    var i;
+    for (i = 0; i < tree.length; i++) {
+      var n = tree[i];
+      if (!rows[n.depth]) { rows[n.depth] = []; }
+      n.row = rows[n.depth].length;
+      n.col = n.depth;
+      rows[n.depth].push(n.p.id);
+      byId[n.p.id] = n;
+    }
+    var edges = [];
+    for (i = 0; i < tree.length; i++) {
+      var pid = tree[i].p.parent || '';
+      var par = byId[pid];
+      if (par) {
+        edges.push({
+          from: pid,
+          to: tree[i].p.id,
+          x1: par.col, y1: par.row,
+          x2: tree[i].col, y2: tree[i].row
+        });
+      }
+    }
+    var maxRow = 0;
+    for (i = 0; i < rows.length; i++) {
+      if (rows[i] && rows[i].length > maxRow) { maxRow = rows[i].length; }
+    }
+    return { nodes: tree, edges: edges, rows: maxRow, cols: rows.length };
+  }
+
   /* 复习间隔（天）：第一次成功半天后再看一遍，之后逐步拉开 */
   var MISTAKE_SPACE = [0.5, 1, 2, 4, 7, 15, 30, 60];
 
@@ -381,6 +415,7 @@
     policyStatus: policyStatus,
     buildTree: buildTree,
     descendantsOf: descendantsOf,
+    treeLayout: treeLayout,
     dailyTotals: dailyTotals,
     recordedStreak: recordedStreak,
     MISTAKE_SPACE: MISTAKE_SPACE,

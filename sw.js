@@ -1,9 +1,9 @@
-/* 刻度 · sw.js
+﻿/* 刻度 · sw.js
  * 策略：network-first（3 秒超时回退缓存）
  * 这样以后更新，只要联网打开一次就是最新，不会再被旧缓存卡住。
  * 每次发版只需把 CACHE 的版本号加一。
  */
-var CACHE = 'kedu-v10';
+var CACHE = 'kedu-v12';
 
 var ASSETS = [
   './',

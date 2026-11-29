@@ -88,6 +88,17 @@
       <div class="pol-sum" id="polSummary">还没有生效的国策</div>
       <p class="hint" style="margin:0">能自动判的会自己打勾，判不了的你自己点。做不到不清零。</p>
     </div>
+    <div class="seg-tabs2" id="polViewTabs">
+      <button data-polview="tree" class="on">国策树</button>
+      <button data-polview="list">列表</button>
+    </div>
+
+    <div id="polTreeWrap">
+      <div class="tree-scroll">
+        <div class="tree" id="polTree"></div>
+      </div>
+    </div>
+
     <div id="polList"></div>
     <button class="btn wide" id="polAdd">＋ 新增国策</button>
     <p class="hint tiny">国策只决定「怎么算做到」，永远不会删你的记录。</p>
@@ -151,6 +162,15 @@
     <p class="hint">点一条可以改名、换色、排序。用不上的归档就好，历史记录不会丢。</p>
     <div class="list" id="catManager"></div>
     <button class="btn wide" id="catAdd">＋ 新增分类</button>
+
+    <h2 class="h">外观</h2>
+    <div class="list">
+      <div class="row tap" data-theme-toggle="1">
+        <span class="theme-chip"></span>
+        <span class="row-main"><b>终末地配色</b><em>深灰底 + 警示黄，关掉回到灰白</em></span>
+        <span class="row-time" id="themeState">关</span>
+      </div>
+    </div>
 
     <h2 class="h">表情包</h2>
     <div class="list">

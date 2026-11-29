@@ -1,4 +1,4 @@
-/* 刻度 · app.js
+﻿/* 刻度 · app.js
  * v0.1：状态机打点 + 今日时间轴 + 记录补改 + 数据导出
  * 目标设备：iPad mini 3 / iOS 12.5.7 / Safari 12
  */
@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.5.4';
+  var APP_VERSION = 'v0.6.1';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '学习/工作', color: '#3b82f6' },
@@ -45,6 +45,7 @@
   var courseSheet = null;
   var mkSheet = null;
   var mkFilter = 'due';
+  var polView = 'tree';
   var trendRange = 7;
   var gapSkipFor = '';
   var renderedDay = 0;
@@ -487,14 +488,97 @@
 
   /* ---------------- 渲染：国策 ---------------- */
 
+  var NODE_W = 150;
+  var NODE_H = 62;
+  var GAP_X = 40;
+  var GAP_Y = 14;
+
   function renderPolicies() {
     var now = Date.now();
     var today = C.startOfDay(now);
     var list = db.policies || [];
-    var tree = C.buildTree(list);
     var off = suspendedSet();
     var done = 0;
     var active = 0;
+    var i;
+
+    for (i = 0; i < list.length; i++) {
+      if (off[list[i].id]) { continue; }
+      active++;
+      if (policyStatusOn(list[i], today, now).ok === true) { done++; }
+    }
+    $('polSummary').textContent = active
+      ? ('今天 ' + done + ' / ' + active + ' 达成')
+      : '还没有生效的国策';
+
+    var treeOn = polView === 'tree';
+    $('polTreeWrap').hidden = !treeOn;
+    $('polList').hidden = treeOn;
+
+    var tabs = document.querySelectorAll('#polViewTabs button');
+    for (i = 0; i < tabs.length; i++) {
+      tabs[i].className = tabs[i].getAttribute('data-polview') === polView ? 'on' : '';
+    }
+
+    if (treeOn) { renderPolicyTree(now, today, off); }
+    else { renderPolicyList(now, today, off); }
+  }
+
+  function renderPolicyTree(now, today, off) {
+    var lay = C.treeLayout(db.policies || []);
+    var box = $('polTree');
+
+    if (!lay.nodes.length) {
+      box.style.width = 'auto';
+      box.style.height = 'auto';
+      box.innerHTML = '<div class="tree-empty">还没有国策。<br>从一条「最烂的一天也能做到」的开始。</div>';
+      return;
+    }
+
+    var W = lay.cols * NODE_W + Math.max(0, lay.cols - 1) * GAP_X;
+    var H = lay.rows * NODE_H + Math.max(0, lay.rows - 1) * GAP_Y;
+
+    var paths = '';
+    for (var e = 0; e < lay.edges.length; e++) {
+      var ed = lay.edges[e];
+      var x1 = ed.x1 * (NODE_W + GAP_X) + NODE_W;
+      var y1 = ed.y1 * (NODE_H + GAP_Y) + NODE_H / 2;
+      var x2 = ed.x2 * (NODE_W + GAP_X);
+      var y2 = ed.y2 * (NODE_H + GAP_Y) + NODE_H / 2;
+      var dx = Math.max(16, (x2 - x1) / 2);
+      paths += '<path d="M' + x1 + ' ' + y1 +
+               ' C' + (x1 + dx) + ' ' + y1 + ', ' + (x2 - dx) + ' ' + y2 +
+               ', ' + x2 + ' ' + y2 + '"/>';
+    }
+
+    var h = '<svg class="tsvg" width="' + W + '" height="' + H + '">' + paths + '</svg>';
+
+    for (var i = 0; i < lay.nodes.length; i++) {
+      var n = lay.nodes[i];
+      var p = n.p;
+      var isOff = !!off[p.id];
+      var st = isOff ? { ok: null, label: '已熄灭' } : policyStatusOn(p, today, now);
+      var cls = isOff ? 'st-off' : (st.ok === true ? 'st-ok' : (st.ok === false ? 'st-ng' : 'st-wait'));
+      var x = n.col * (NODE_W + GAP_X);
+      var y = n.row * (NODE_H + GAP_Y);
+      var btn = '';
+      if (!isOff && p.check && p.check.kind === 'manual' && st.ok !== true) {
+        btn = '<button class="tn-check" data-check="' + esc(p.id) + '">✓</button>';
+      }
+      h += '<div class="tnode ' + cls + (isOff ? ' off' : '') + '" data-pol="' + esc(p.id) + '"' +
+           ' style="left:' + x + 'px;top:' + y + 'px;width:' + NODE_W + 'px;height:' + NODE_H + 'px">' +
+             '<span class="tn-title">' + esc(p.title) + '</span>' +
+             '<span class="tn-sub">' + esc(st.label) + '</span>' + btn +
+           '</div>';
+    }
+
+    box.style.width = W + 'px';
+    box.style.height = H + 'px';
+    box.innerHTML = h;
+  }
+
+  function renderPolicyList(now, today, off) {
+    var tree = C.buildTree(db.policies || []);
     var h = '';
 
     for (var i = 0; i < tree.length; i++) {
@@ -502,10 +586,6 @@
       var depth = tree[i].depth;
       var isOff = !!off[p.id];
       var st = isOff ? { ok: null, label: '已熄灭' } : policyStatusOn(p, today, now);
-      if (!isOff) {
-        active++;
-        if (st.ok === true) { done++; }
-      }
 
       var days = '';
       var born = p.created ? C.startOfDay(p.created) : 0;
@@ -543,7 +623,6 @@
       h = '<div class="empty">还没有国策。<br>从一条「最烂的一天也能做到」的开始。</div>';
     }
     $('polList').innerHTML = h;
-    $('polSummary').textContent = active ? ('今天 ' + done + ' / ' + active + ' 达成') : '还没有生效的国策';
   }
 
   /* ---------------- 随机贴纸 ---------------- */
@@ -568,8 +647,27 @@
   }
 
   function applyChrome() {
+    var t = (db && db.settings && db.settings.theme) || 'default';
     var s = db ? stickersOn() : false;
-    document.body.className = s ? 'show-sticker' : '';
+    document.body.className =
+      (t === 'endfield' ? 'theme-endfield ' : '') + (s ? 'show-sticker' : '');
+  }
+
+  function setTheme(t) {
+    if (!db.settings) { db.settings = {}; }
+    db.settings.theme = t;
+    saveNow();
+    applyChrome();
+    renderData();
+    toast(t === 'endfield' ? '换上了：终末地' : '回到默认配色');
+  }
+
+  function toggleTheme() {
+    setTheme(themeNow() === 'endfield' ? 'default' : 'endfield');
+  }
+
+  function themeNow() {
+    return (db && db.settings && db.settings.theme) || 'default';
   }
 
   function pickSticker(tries) {
@@ -1283,6 +1381,9 @@
 
     var stt = $('stickerState');
     if (stt) { stt.textContent = stickersOn() ? '开' : '关'; }
+
+    var ths = $('themeState');
+    if (ths) { ths.textContent = themeNow() === 'endfield' ? '开' : '关'; }
   }
 
   /* ---------------- 面板 ---------------- */
@@ -1711,6 +1812,16 @@
 
       hit = t.closest('[data-sticker-toggle]');
       if (hit) { setStickers(!stickersOn()); return; }
+
+      hit = t.closest('[data-theme-toggle]');
+      if (hit) { toggleTheme(); return; }
+
+      hit = t.closest('[data-polview]');
+      if (hit) {
+        polView = hit.getAttribute('data-polview');
+        renderPolicies();
+        return;
+      }
 
       hit = t.closest('[data-courserow]');
       if (hit) {
