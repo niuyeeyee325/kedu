@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.11.4';
+  var APP_VERSION = 'v0.12.0';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '网课', color: '#111111' },
@@ -340,18 +340,37 @@
            ' A' + r + ' ' + r + ' 0 ' + large + ' 1 ' + b.x.toFixed(2) + ' ' + b.y.toFixed(2);
   }
 
+  var H12 = 43200000;
+
+  /* 把一段记录切成不超过 12 小时的碎片，各自映射到 0..360 */
+  function arcPieces(startMs, endMs, dayStart) {
+    var out = [];
+    var t = startMs;
+    var guard = 0;
+    while (t < endMs && guard++ < 6) {
+      var k = Math.floor((t - dayStart) / H12);
+      var hs = dayStart + k * H12;
+      var he = hs + H12;
+      var e = Math.min(endMs, he);
+      out.push({ s: (t - hs) / H12 * 360, e: (e - hs) / H12 * 360 });
+      t = e;
+    }
+    return out;
+  }
+
   function dialHTML(segs, now, today, last) {
     var cx = 170;
     var cy = 170;
     var R = 126;
     var i;
 
+    // 12 格刻度：像普通钟表
     var ticks = '';
-    for (i = 0; i < 24; i++) {
-      var d = i * 15;
+    for (i = 0; i < 12; i++) {
+      var d = i * 30;
       var t1 = polar(cx, cy, R + 12, d);
-      var t2 = polar(cx, cy, R + (i % 6 === 0 ? 26 : 19), d);
-      ticks += '<line class="tick' + (i % 6 === 0 ? ' big' : '') + '" x1="' + t1.x.toFixed(1) +
+      var t2 = polar(cx, cy, R + (i % 3 === 0 ? 26 : 19), d);
+      ticks += '<line class="tick' + (i % 3 === 0 ? ' big' : '') + '" x1="' + t1.x.toFixed(1) +
                '" y1="' + t1.y.toFixed(1) + '" x2="' + t2.x.toFixed(1) +
                '" y2="' + t2.y.toFixed(1) + '"/>';
     }
@@ -359,28 +378,30 @@
     var arcs = '';
     for (i = 0; i < segs.length; i++) {
       var s = segs[i];
-      var d1 = (s.start - today) / DAY * 360;
-      var d2 = (s.end - today) / DAY * 360;
-      if (d2 - d1 < 0.35) { continue; }
-      arcs += '<path class="arc"' + (s.open ? ' id="arcOpen"' : '') +
-              ' d="' + arcD(cx, cy, R, d1, d2) +
-              '" stroke="' + catOf(s.cat).color + '"/>';
+      var parts = arcPieces(s.start, s.end, today);
+      for (var q = 0; q < parts.length; q++) {
+        var pt = parts[q];
+        if (pt.e - pt.s < 0.35) { continue; }
+        var lastOpen = s.open && q === parts.length - 1;
+        arcs += '<path class="arc"' + (lastOpen ? ' id="arcOpen"' : '') +
+                ' d="' + arcD(cx, cy, R, pt.s, pt.e) +
+                '" stroke="' + catOf(s.cat).color + '"/>';
+      }
     }
 
-    // 指针严格跟随北京时间（UTC+8）
+    // 指针按 12 小时走：15:51 指在 3 点方向
     var bj = new Date(now + 8 * 3600000);
     var hh = bj.getUTCHours();
     var mi = bj.getUTCMinutes();
     var ss = bj.getUTCSeconds();
-    var degNow = (hh * 3600 + mi * 60 + ss) / 86400 * 360;
+    var degNow = ((hh % 12) * 3600 + mi * 60 + ss) / 43200 * 360;
     var pin = polar(cx, cy, R - 26, degNow);
     var pout = polar(cx, cy, R + 30, degNow);
 
-    // 0 / 6 / 12 / 18 四个数字，表明这是 24 小时表盘
     var labels = '';
-    var marks = [[0, '0'], [6, '6'], [12, '12'], [18, '18']];
+    var marks = [[0, '12'], [3, '3'], [6, '6'], [9, '9']];
     for (i = 0; i < 4; i++) {
-      var lp = polar(cx, cy, R + 42, marks[i][0] * 15);
+      var lp = polar(cx, cy, R + 42, marks[i][0] * 30);
       labels += '<text class="hlab" x="' + lp.x.toFixed(1) + '" y="' +
                 (lp.y + 3).toFixed(1) + '">' + marks[i][1] + '</text>';
     }
@@ -399,18 +420,18 @@
              esc(c.name) + ' ' + clockStr(now - last.t) + '</div>';
     }
 
-    return '<svg viewBox="0 0 340 340" class="dialsvg">' +
+    return '<svg viewBox="-24 -24 388 388" class="dialsvg">' +
              '<circle class="ring" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>' +
              ticks + labels + arcs +
              '<line class="needle" id="needle" x1="' + pin.x.toFixed(1) + '" y1="' + pin.y.toFixed(1) +
              '" x2="' + pout.x.toFixed(1) + '" y2="' + pout.y.toFixed(1) + '"/>' +
              '<circle class="ndot" id="ndot" cx="' + pout.x.toFixed(1) +
-             '" cy="' + pout.y.toFixed(1) + '" r="3.5"/>' +
+             '" cy="' + pout.y.toFixed(1) + '" r="4.5"/>' +
            '</svg>' +
            '<div class="dial-mid">' + mid + '</div>';
   }
 
-  /* 每秒：北京时间、指针、正在记录那一段的弧线、干员卡计时 */
+  /* 每秒：时钟、指针、正在记录那一段的弧线、干员卡计时 */
   function tickDial() {
     if (view !== 'home' || document.hidden) { return; }
     var now = Date.now();
@@ -425,7 +446,7 @@
       clockEl.textContent = C.pad2(hh) + ':' + C.pad2(mi) + ':' + C.pad2(ss);
     }
 
-    var deg = (hh * 3600 + mi * 60 + ss) / 86400 * 360;
+    var deg = ((hh % 12) * 3600 + mi * 60 + ss) / 43200 * 360;
     var cx = 170, cy = 170, R = 126;
     var pin = polar(cx, cy, R - 26, deg);
     var pout = polar(cx, cy, R + 30, deg);
@@ -443,12 +464,12 @@
       dt.setAttribute('cy', pout.y.toFixed(1));
     }
 
-    // 正在记录的那一段，弧线跟着指针一起长
     var arc = $('arcOpen');
     if (arc && db.events.length) {
       var lastEv = db.events[db.events.length - 1];
-      var from = Math.max(lastEv.t, today);
-      var d1 = (from - today) / DAY * 360;
+      var half = today + Math.floor((now - today) / H12) * H12;
+      var from = Math.max(lastEv.t, half);
+      var d1 = (from - half) / H12 * 360;
       arc.setAttribute('d', arcD(cx, cy, R, d1, deg));
     }
 
@@ -1000,6 +1021,30 @@
     saveNow();
     renderMusic();
     toast('删掉了');
+  }
+
+  // 清掉那些音频已经不在缓存里的曲目（比如被系统清过）
+  function pruneMusic() {
+    var list = db.music || [];
+    if (!list.length || !window.caches) { return; }
+    openMusicCache().then(function (c) {
+      var dead = [];
+      var chain = Promise.resolve();
+      list.forEach(function (t) {
+        chain = chain.then(function () {
+          return c.match('music/' + t.id).then(function (r) {
+            if (!r) { dead.push(t.id); }
+          });
+        });
+      });
+      return chain.then(function () {
+        if (!dead.length) { return; }
+        db.music = db.music.filter(function (t) { return dead.indexOf(t.id) < 0; });
+        saveNow();
+        renderMusic();
+        toast('清掉了 ' + dead.length + ' 条失效曲目，重新添加一次就好');
+      });
+    }).catch(function () {});
   }
 
   function renderMusic() {
@@ -2628,6 +2673,7 @@
     bind();
     renderAll();
     initParallax();
+    setTimeout(pruneMusic, 1800);
 
     tickTimer = setInterval(function () {
       if (document.hidden) { return; }

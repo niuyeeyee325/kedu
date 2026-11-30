@@ -3,7 +3,7 @@
  * 这样以后更新，只要联网打开一次就是最新，不会再被旧缓存卡住。
  * 每次发版只需把 CACHE 的版本号加一。
  */
-var CACHE = 'kedu-v25';
+var CACHE = 'kedu-v27';
 
 var ASSETS = [
   './',
@@ -34,7 +34,10 @@ self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (k) {
-        return k === CACHE ? null : caches.delete(k);
+        // 只清自己的版本缓存；kedu-music 存的是用户本地音乐，绝不能删
+        if (k === CACHE || k === 'kedu-music') { return null; }
+        if (k.indexOf('kedu-') === 0) { return caches.delete(k); }
+        return null;
       }));
     }).then(function () {
       return self.clients.claim();
