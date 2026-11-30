@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.11.0';
+  var APP_VERSION = 'v0.11.1';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '网课', color: '#111111' },
@@ -366,11 +366,9 @@
               '" stroke="' + catOf(s.cat).color + '"/>';
     }
 
-    var pd = (now - today) / DAY * 360;
-    var pin = polar(cx, cy, R - 26, pd);
-    var pout = polar(cx, cy, R + 30, pd);
+    // 整盘按北京时间旋转，让"现在"永远停在顶部的指针下
+    var degNow = (now - today) / DAY * 360;
 
-    // 北京时间（UTC+8），与设备时区无关
     var bj = new Date(now + 8 * 3600000);
     var hh = bj.getUTCHours();
     var mi = bj.getUTCMinutes();
@@ -391,15 +389,17 @@
 
     return '<svg viewBox="0 0 340 340" class="dialsvg">' +
              '<circle class="ring" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>' +
-             ticks + arcs +
-             '<line class="needle" id="needle" x1="' + pin.x.toFixed(1) + '" y1="' + pin.y.toFixed(1) +
-             '" x2="' + pout.x.toFixed(1) + '" y2="' + pout.y.toFixed(1) + '"/>' +
-             '<circle class="ndot" id="ndot" cx="' + pout.x.toFixed(1) + '" cy="' + pout.y.toFixed(1) + '" r="3.5"/>' +
+             '<g id="dialRot" transform="rotate(' + (-degNow).toFixed(2) + ' ' + cx + ' ' + cy + ')">' +
+               ticks + arcs +
+             '</g>' +
+             '<line class="needle" x1="' + cx + '" y1="' + (cy - R + 26) +
+             '" x2="' + cx + '" y2="' + (cy - R - 30) + '"/>' +
+             '<circle class="ndot" cx="' + cx + '" cy="' + (cy - R - 30) + '" r="3.5"/>' +
            '</svg>' +
            '<div class="dial-mid">' + mid + '</div>';
   }
 
-  /* 每秒：北京时间、指针、干员卡计时 */
+  /* 每秒：北京时间、整盘旋转、干员卡计时 */
   function tickDial() {
     if (view !== 'home' || document.hidden) { return; }
     var now = Date.now();
@@ -414,21 +414,9 @@
     }
 
     var deg = (hh * 3600 + mi * 60 + ss) / 86400 * 360;
-    var cx = 170, cy = 170, R = 126;
-    var pin = polar(cx, cy, R - 26, deg);
-    var pout = polar(cx, cy, R + 30, deg);
-
-    var ln = $('needle');
-    if (ln) {
-      ln.setAttribute('x1', pin.x.toFixed(1));
-      ln.setAttribute('y1', pin.y.toFixed(1));
-      ln.setAttribute('x2', pout.x.toFixed(1));
-      ln.setAttribute('y2', pout.y.toFixed(1));
-    }
-    var dt = $('ndot');
-    if (dt) {
-      dt.setAttribute('cx', pout.x.toFixed(1));
-      dt.setAttribute('cy', pout.y.toFixed(1));
+    var g = $('dialRot');
+    if (g) {
+      g.setAttribute('transform', 'rotate(' + (-deg).toFixed(2) + ' 170 170)');
     }
 
     if (db.events.length) {
@@ -964,6 +952,8 @@
       saveNow();
       renderMusic();
       toast('加了 ' + list.length + ' 首');
+      // 已经开着音乐的话，直接放一首试试
+      if (musicOn()) { playForPage(view, true); }
     }).catch(function () {
       toast('存不下，可能空间不够');
     });
@@ -1083,6 +1073,9 @@
     bgmEl = document.createElement('audio');
     bgmEl.setAttribute('playsinline', '');
     bgmEl.addEventListener('ended', function () { playForPage(view, true); });
+    bgmEl.addEventListener('error', function () {
+      if (bgmEl.getAttribute('src')) { toast('这个文件放不了，换一首或换个格式'); }
+    });
     document.body.appendChild(bgmEl);
     return bgmEl;
   }
@@ -1118,17 +1111,25 @@
     openMusicCache().then(function (c) {
       return c.match('music/' + pick.id);
     }).then(function (res) {
-      return res ? res.blob() : null;
+      if (!res) { toast('音频没找到，重新添加一次'); return null; }
+      return res.blob();
     }).then(function (blob) {
       if (!blob) { return; }
       if (bgmUrl && window.URL && URL.revokeObjectURL) { URL.revokeObjectURL(bgmUrl); }
       bgmUrl = URL.createObjectURL(blob);
       bgmTrackId = pick.id;
       a.src = bgmUrl;
+      a.volume = 1;
       var p = a.play();
-      if (p && p.catch) { p.catch(function () {}); }
+      if (p && p.catch) {
+        p.catch(function (err) {
+          toast('放不出来：' + ((err && err.name) || '未知原因'));
+        });
+      }
       renderMusic();
-    }).catch(function () {});
+    }).catch(function (e) {
+      toast('播放出错：' + ((e && e.message) || ''));
+    });
   }
 
   function toggleMusic() {
@@ -1137,8 +1138,12 @@
     db.settings.music = on;
     saveNow();
     if (on) {
-      playForPage(view);
-      toast('音乐开');
+      if (!(db.music || []).length) {
+        toast('还没加音乐，先点下面「添加音乐」');
+      } else {
+        playForPage(view, true);
+        toast('音乐开');
+      }
     } else {
       stopBgm();
       toast('音乐关');
