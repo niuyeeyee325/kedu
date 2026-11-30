@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.10.0';
+  var APP_VERSION = 'v0.10.1';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '网课', color: '#111111' },
