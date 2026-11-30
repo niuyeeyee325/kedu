@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.11.2';
+  var APP_VERSION = 'v0.11.4';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '网课', color: '#111111' },
@@ -367,15 +367,24 @@
               '" stroke="' + catOf(s.cat).color + '"/>';
     }
 
-    // 指针跟着北京时间走
-    var degNow = (now - today) / DAY * 360;
-    var pin = polar(cx, cy, R - 26, degNow);
-    var pout = polar(cx, cy, R + 30, degNow);
-
+    // 指针严格跟随北京时间（UTC+8）
     var bj = new Date(now + 8 * 3600000);
     var hh = bj.getUTCHours();
     var mi = bj.getUTCMinutes();
     var ss = bj.getUTCSeconds();
+    var degNow = (hh * 3600 + mi * 60 + ss) / 86400 * 360;
+    var pin = polar(cx, cy, R - 26, degNow);
+    var pout = polar(cx, cy, R + 30, degNow);
+
+    // 0 / 6 / 12 / 18 四个数字，表明这是 24 小时表盘
+    var labels = '';
+    var marks = [[0, '0'], [6, '6'], [12, '12'], [18, '18']];
+    for (i = 0; i < 4; i++) {
+      var lp = polar(cx, cy, R + 42, marks[i][0] * 15);
+      labels += '<text class="hlab" x="' + lp.x.toFixed(1) + '" y="' +
+                (lp.y + 3).toFixed(1) + '">' + marks[i][1] + '</text>';
+    }
+
     var clock = C.pad2(hh) + ':' + C.pad2(mi) + ':' + C.pad2(ss);
     var bjDate = (bj.getUTCMonth() + 1) + '.' + bj.getUTCDate() +
                  ' 周' + '日一二三四五六'.charAt(bj.getUTCDay());
@@ -392,7 +401,7 @@
 
     return '<svg viewBox="0 0 340 340" class="dialsvg">' +
              '<circle class="ring" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>' +
-             ticks + arcs +
+             ticks + labels + arcs +
              '<line class="needle" id="needle" x1="' + pin.x.toFixed(1) + '" y1="' + pin.y.toFixed(1) +
              '" x2="' + pout.x.toFixed(1) + '" y2="' + pout.y.toFixed(1) + '"/>' +
              '<circle class="ndot" id="ndot" cx="' + pout.x.toFixed(1) +
@@ -416,7 +425,7 @@
       clockEl.textContent = C.pad2(hh) + ':' + C.pad2(mi) + ':' + C.pad2(ss);
     }
 
-    var deg = (now - today) / DAY * 360;
+    var deg = (hh * 3600 + mi * 60 + ss) / 86400 * 360;
     var cx = 170, cy = 170, R = 126;
     var pin = polar(cx, cy, R - 26, deg);
     var pout = polar(cx, cy, R + 30, deg);
@@ -1013,7 +1022,16 @@
     if (!h) {
       h = '<div class="empty">还没有音乐。点下面添加，文件只存在本机。</div>';
     }
-    box.innerHTML = h;
+    var nowLine = '';
+    if (bgmTrackId && musicOn()) {
+      for (i = 0; i < list.length; i++) {
+        if (list[i].id === bgmTrackId) {
+          nowLine = '<div class="row"><span class="row-main"><b>▶ 正在播放</b><em>' +
+                    esc(String(list[i].name).replace(/\.[^.]+$/, '')) + '</em></span></div>';
+        }
+      }
+    }
+    box.innerHTML = nowLine + h;
 
     var btn = $('bgmBtn');
     if (btn) {
@@ -1104,6 +1122,28 @@
     return bgmEl;
   }
 
+  /* iOS 只在用户手势里允许第一次播放。
+   * 先用手势播一段 1 帧的静音，把这个 <audio> "解锁"，
+   * 之后异步换 src 再 play() 就不会被拦了。 */
+  function unlockAudio() {
+    var a = ensureAudio();
+    if (!a || a.getAttribute('data-unlocked')) { return; }
+    a.setAttribute('data-unlocked', '1');
+    a.volume = 0;
+    a.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
+    var p = a.play();
+    if (p && p.then) {
+      p.then(function () {
+        a.pause();
+        a.volume = 1;
+        a.removeAttribute('src');
+      }).catch(function () {
+        a.volume = 1;
+        a.removeAttribute('data-unlocked');
+      });
+    }
+  }
+
   function stopBgm() {
     if (bgmEl) { try { bgmEl.pause(); } catch (e) {} }
     if (bgmUrl && window.URL && URL.revokeObjectURL) { URL.revokeObjectURL(bgmUrl); }
@@ -1162,6 +1202,7 @@
     db.settings.music = on;
     saveNow();
     if (on) {
+      unlockAudio();
       if (!(db.music || []).length) {
         toast('还没加音乐，先点下面「添加音乐」');
       } else {
@@ -2432,11 +2473,12 @@
       });
     }
 
-    // 第一次触摸时补上播放（iOS 要求先有手势）
+    // 第一次触摸：解锁 audio，有机会就起播（iOS 要求先有手势）
     document.addEventListener('touchstart', function () {
+      unlockAudio();
       if (musicStarted) { return; }
       musicStarted = true;
-      if (musicOn()) { playForPage(view); }
+      if (musicOn()) { setTimeout(function () { playForPage(view); }, 60); }
     }, { passive: true });
 
     $('importFile').addEventListener('change', function (e) {
