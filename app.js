@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.9.0';
+  var APP_VERSION = 'v0.10.0';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '网课', color: '#111111' },
@@ -77,7 +77,7 @@
   function blankDB() {
     return {
       v: 5, cats: DEFAULT_CATS.slice(), events: [],
-      policies: [], checks: {}, courses: [], mistakes: [],
+      policies: [], checks: {}, courses: [], mistakes: [], music: [],
       settings: { catVer: 2 },
       created: Date.now()
     };
@@ -98,6 +98,7 @@
       if (!p.checks) { p.checks = {}; }
       if (!p.courses) { p.courses = []; }
       if (!p.mistakes) { p.mistakes = []; }
+      if (!p.music) { p.music = []; }
       if (!p.settings) { p.settings = {}; }
       return p;
     } catch (e) {
@@ -372,8 +373,9 @@
     var mid;
     if (last) {
       var c = catOf(last.cat);
-      mid = '<i>NOW</i>' +
-            '<b style="color:' + c.color + '">' + esc(c.name) + '</b>' +
+      mid = '<div class="d-dot" style="background:' + c.color + '"></div>' +
+            '<i>NOW</i>' +
+            '<b>' + esc(c.name) + '</b>' +
             '<em>' + clockStr(now - last.t) + '</em>' +
             '<span>' + esc(last.title || '') + '</span>';
     } else {
@@ -854,6 +856,240 @@
     pickSticker();
     renderSettings();
     toast(on ? '贴纸开着' : '贴纸关掉了');
+  }
+
+  /* ---------------- 音乐 ---------------- */
+
+  var PAGES = [
+    { id: 'home', name: '主页' },
+    { id: 'log', name: '记录' },
+    { id: 'policy', name: '国策' },
+    { id: 'mistake', name: '错题' },
+    { id: 'course', name: '课程库' },
+    { id: 'settings', name: '设置' }
+  ];
+
+  var bgmEl = null;
+  var bgmUrl = '';
+  var bgmTrackId = '';
+  var musicSheet = null;
+  var musicStarted = false;
+
+  function musicOn() { return !!(db.settings && db.settings.music); }
+
+  function pageName(id) {
+    for (var i = 0; i < PAGES.length; i++) {
+      if (PAGES[i].id === id) { return PAGES[i].name; }
+    }
+    return id;
+  }
+
+  function openMusicCache() {
+    if (!window.caches) { return Promise.reject(new Error('no cache api')); }
+    return window.caches.open('kedu-music');
+  }
+
+  function addMusicFiles(files) {
+    if (!files || !files.length) { return; }
+    var list = [];
+    for (var i = 0; i < files.length; i++) { list.push(files[i]); }
+    openMusicCache().then(function (c) {
+      var chain = Promise.resolve();
+      list.forEach(function (f) {
+        chain = chain.then(function () {
+          var id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+          var body = new Response(f, { headers: { 'Content-Type': f.type || 'audio/mpeg' } });
+          return c.put('music/' + id, body).then(function () {
+            if (!db.music) { db.music = []; }
+            db.music.push({ id: id, name: f.name, size: f.size || 0, pages: [] });
+          });
+        });
+      });
+      return chain;
+    }).then(function () {
+      saveNow();
+      renderMusic();
+      toast('加了 ' + list.length + ' 首');
+    }).catch(function () {
+      toast('存不下，可能空间不够');
+    });
+  }
+
+  function removeMusic(id) {
+    var list = db.music || [];
+    db.music = list.filter(function (t) { return t.id !== id; });
+    openMusicCache().then(function (c) { return c.delete('music/' + id); }).catch(function () {});
+    if (bgmTrackId === id) { stopBgm(); }
+    saveNow();
+    renderMusic();
+    toast('删掉了');
+  }
+
+  function renderMusic() {
+    var box = $('musicList');
+    if (!box) { return; }
+    var list = db.music || [];
+    var h = '';
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      var ps = [];
+      for (var j = 0; j < (t.pages || []).length; j++) { ps.push(pageName(t.pages[j])); }
+      h += '<div class="row tap" data-music="' + esc(t.id) + '">' +
+             '<span class="idx">' + (i < 9 ? '0' : '') + (i + 1) + '</span>' +
+             '<span class="row-main"><b>' + esc(String(t.name).replace(/\.[^.]+$/, '')) + '</b>' +
+             '<em>' + (Math.round((t.size || 0) / 104857.6) / 10) + ' MB │ ' +
+             (ps.length ? ps.join('、') : '全站') + '</em></span>' +
+             '<span class="row-time">' + (t.id === bgmTrackId && musicOn() ? '▶' : '') + '</span>' +
+           '</div>';
+    }
+    if (!h) {
+      h = '<div class="empty">还没有音乐。点下面添加，文件只存在本机。</div>';
+    }
+    box.innerHTML = h;
+
+    var btn = $('bgmBtn');
+    if (btn) {
+      btn.hidden = !list.length;
+      btn.className = 'bgmbtn' + (musicOn() && list.length ? ' on' : '');
+    }
+  }
+
+  function openMusicSheet(id) {
+    var t = null;
+    for (var i = 0; i < (db.music || []).length; i++) {
+      if (db.music[i].id === id) { t = db.music[i]; }
+    }
+    if (!t) { return; }
+    musicSheet = { id: id };
+    if (!t.pages) { t.pages = []; }
+    var chips = '';
+    for (var j = 0; j < PAGES.length; j++) {
+      var on = t.pages.indexOf(PAGES[j].id) >= 0;
+      chips += '<button class="chip' + (on ? ' on' : '') + '" data-mpage="' +
+               PAGES[j].id + '">' + PAGES[j].name + '</button>';
+    }
+    var el = $('sheet');
+    el.innerHTML =
+      '<div class="sheet-mask" data-close="1"></div>' +
+      '<div class="sheet-panel">' +
+        '<h3>曲目</h3>' +
+        '<p class="pd-title" style="font-size:16px">' + esc(String(t.name).replace(/\.[^.]+$/, '')) + '</p>' +
+        '<div class="label">在哪些页面播放</div>' +
+        '<div class="chips" id="mPages">' + chips + '</div>' +
+        '<p class="hint tiny">一首都圈就是全站通用。切到别的页面时，如果当前这首不在那个页面的池子里，会自动换一首。</p>' +
+        '<div class="sheet-actions">' +
+          '<button class="btn danger" id="mDel">删除</button>' +
+          '<button class="btn" data-close="1">关闭</button>' +
+        '</div>' +
+      '</div>';
+    el.className = 'sheet';
+    void el.offsetHeight;
+    el.className = 'sheet open';
+    el.onclick = function (e) {
+      var e2 = e.target;
+      if (!e2 || !e2.closest) { return; }
+      if (e2.getAttribute && e2.getAttribute('data-close')) { closeMusicSheet(); return; }
+      var mp = e2.closest('[data-mpage]');
+      if (mp && musicSheet) {
+        var pid = mp.getAttribute('data-mpage');
+        var cur = null;
+        for (var k = 0; k < db.music.length; k++) {
+          if (db.music[k].id === musicSheet.id) { cur = db.music[k]; }
+        }
+        if (!cur) { return; }
+        var idx = cur.pages.indexOf(pid);
+        if (idx >= 0) { cur.pages.splice(idx, 1); }
+        else { cur.pages.push(pid); }
+        saveNow();
+        var all = el.querySelectorAll('#mPages .chip');
+        for (var m = 0; m < all.length; m++) {
+          all[m].className = 'chip' +
+            (cur.pages.indexOf(all[m].getAttribute('data-mpage')) >= 0 ? ' on' : '');
+        }
+        renderMusic();
+        return;
+      }
+      if (e2.id === 'mDel' || (e2.closest && e2.closest('#mDel'))) {
+        removeMusic(musicSheet.id);
+        closeMusicSheet();
+      }
+    };
+  }
+
+  function closeMusicSheet() {
+    var el = $('sheet');
+    el.className = 'sheet';
+    musicSheet = null;
+    setTimeout(function () { if (!musicSheet) { el.innerHTML = ''; } }, 260);
+  }
+
+  function ensureAudio() {
+    if (bgmEl) { return bgmEl; }
+    if (!document.createElement) { return null; }
+    bgmEl = document.createElement('audio');
+    bgmEl.setAttribute('playsinline', '');
+    bgmEl.addEventListener('ended', function () { playForPage(view, true); });
+    document.body.appendChild(bgmEl);
+    return bgmEl;
+  }
+
+  function stopBgm() {
+    if (bgmEl) { try { bgmEl.pause(); } catch (e) {} }
+    if (bgmUrl && window.URL && URL.revokeObjectURL) { URL.revokeObjectURL(bgmUrl); }
+    bgmUrl = '';
+    bgmTrackId = '';
+    renderMusic();
+  }
+
+  function playForPage(page, force) {
+    if (!musicOn()) { return; }
+    var list = db.music || [];
+    if (!list.length) { return; }
+
+    if (!force && bgmTrackId) {
+      var cur = null;
+      for (var i = 0; i < list.length; i++) { if (list[i].id === bgmTrackId) { cur = list[i]; } }
+      if (cur) {
+        var ps = cur.pages || [];
+        if (!ps.length || ps.indexOf(page) >= 0) { return; }
+      }
+    }
+
+    var pick = C.pickTrackFor(list, page, force ? bgmTrackId : '');
+    if (!pick) { stopBgm(); return; }
+
+    var a = ensureAudio();
+    if (!a) { return; }
+
+    openMusicCache().then(function (c) {
+      return c.match('music/' + pick.id);
+    }).then(function (res) {
+      return res ? res.blob() : null;
+    }).then(function (blob) {
+      if (!blob) { return; }
+      if (bgmUrl && window.URL && URL.revokeObjectURL) { URL.revokeObjectURL(bgmUrl); }
+      bgmUrl = URL.createObjectURL(blob);
+      bgmTrackId = pick.id;
+      a.src = bgmUrl;
+      var p = a.play();
+      if (p && p.catch) { p.catch(function () {}); }
+      renderMusic();
+    }).catch(function () {});
+  }
+
+  function toggleMusic() {
+    if (!db.settings) { db.settings = {}; }
+    var on = !db.settings.music;
+    db.settings.music = on;
+    saveNow();
+    if (on) {
+      playForPage(view);
+      toast('音乐开');
+    } else {
+      stopBgm();
+      toast('音乐关');
+    }
+    renderMusic();
   }
 
   /* ---------------- 课程库 ---------------- */
@@ -1538,6 +1774,7 @@
 
     renderCatManager();
     renderCourses();
+    renderMusic();
 
     var bar = $('backupBar');
     var last = db.lastExport || 0;
@@ -1916,6 +2153,7 @@
   /* ---------------- 视图切换 ---------------- */
 
   function renderAll() {
+    renderMusic();
     if (view === 'home') { renderHome(); }
     else if (view === 'log') { renderLog(); }
     else if (view === 'policy') { renderPolicies(); }
@@ -1933,6 +2171,7 @@
     view = v;
     if (v === 'log') { logDay = C.startOfDay(Date.now()); }
     renderAll();
+    playForPage(v);
     var act = document.querySelector('.view.active');
     if (act) { act.scrollTop = 0; }
   }
@@ -2002,6 +2241,9 @@
 
       hit = t.closest('[data-course]');
       if (hit) { attachCourse(hit.getAttribute('data-course')); return; }
+
+      hit = t.closest('[data-music]');
+      if (hit) { openMusicSheet(hit.getAttribute('data-music')); return; }
 
       hit = t.closest('[data-sticker-toggle]');
       if (hit) { setStickers(!stickersOn()); return; }
@@ -2078,6 +2320,12 @@
           break;
         }
         case 'polAdd': openPolicySheet(null); break;
+        case 'musicAdd': {
+          var mf = $('musicFile');
+          if (mf) { mf.click(); }
+          break;
+        }
+        case 'bgmBtn': toggleMusic(); break;
         case 'catAdd': openCatSheet(null); break;
         case 'courseAdd': openCourseSheet(null); break;
         case 'courseBulk': openBulkSheet(); break;
@@ -2092,6 +2340,21 @@
 
     var cs = $('courseSearch');
     if (cs) { cs.addEventListener('input', renderCourses); }
+
+    var mfl = $('musicFile');
+    if (mfl) {
+      mfl.addEventListener('change', function (e) {
+        addMusicFiles(e.target.files);
+        e.target.value = '';
+      });
+    }
+
+    // 第一次触摸时补上播放（iOS 要求先有手势）
+    document.addEventListener('touchstart', function () {
+      if (musicStarted) { return; }
+      musicStarted = true;
+      if (musicOn()) { playForPage(view); }
+    }, { passive: true });
 
     $('importFile').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];
@@ -2201,6 +2464,19 @@
     }
     document.addEventListener('touchend', reset, { passive: true });
     document.addEventListener('touchcancel', reset, { passive: true });
+
+    // 移动平板就有景深：用陀螺仪，第一次读数当零点
+    var base = null;
+    function onOrient(e) {
+      if (e.beta == null || e.gamma == null) { return; }
+      if (!base) { base = { b: e.beta, g: e.gamma }; return; }
+      var dg = e.gamma - base.g;
+      var dbta = e.beta - base.b;
+      tx = Math.max(-20, Math.min(20, dg * 0.7));
+      ty = Math.max(-14, Math.min(14, dbta * 0.45));
+      kick();
+    }
+    window.addEventListener('deviceorientation', onOrient, false);
   }
 
   /* ---------------- 启动 ---------------- */
@@ -2215,6 +2491,7 @@
     if (!db.checks) { db.checks = {}; }
     if (!db.courses) { db.courses = []; }
     if (!db.mistakes) { db.mistakes = []; }
+    if (!db.music) { db.music = []; }
     if (!db.settings) { db.settings = {}; }
     migrateCats();
 

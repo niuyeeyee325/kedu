@@ -33,6 +33,7 @@
   <header class="topbar">
     <div class="brand"><b>KEDU</b><i>//</i><span>刻度</span></div>
     <div class="topmeta">
+      <button class="bgmbtn" id="bgmBtn" hidden aria-label="音乐">♪</button>
       <span id="topRate">—</span>
       <span class="sep">/</span>
       <span id="topDate">—</span>
@@ -220,6 +221,14 @@
         <p class="hint">用不上的归档就好，历史记录不会丢。</p>
         <div class="list" id="catManager"></div>
         <button class="btn wide" id="catAdd">＋ 新增分类</button>
+
+        <h2 class="h"><i>//</i>MUSIC 音乐</h2>
+        <div class="list" id="musicList"></div>
+        <div class="btn-row">
+          <button class="btn" id="musicAdd">＋ 添加音乐</button>
+        </div>
+        <input type="file" id="musicFile" accept="audio/*" multiple hidden>
+        <p class="hint tiny">文件只存在这台设备，不上传。每首可以指定在哪个页面放；一首都不选就是全站通用。</p>
 
         <h2 class="h"><i>//</i>INSTALL 装到桌面</h2>
         <p class="hint">用 Safari 打开本页 → 分享 → 添加到主屏幕。之后断网也能用。</p>

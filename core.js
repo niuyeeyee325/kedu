@@ -353,6 +353,26 @@
     return { nodes: tree, edges: edges, rows: maxRow, cols: rows.length };
   }
 
+  /* 给某个页面挑一首曲子：没指定页面 = 全站通用；尽量不连着放同一首 */
+  function pickTrackFor(tracks, page, lastId) {
+    var pool = [];
+    var i;
+    for (i = 0; i < (tracks || []).length; i++) {
+      var t = tracks[i];
+      var ps = t.pages || [];
+      if (!ps.length || ps.indexOf(page) >= 0) { pool.push(t); }
+    }
+    if (!pool.length) { return null; }
+    if (pool.length > 1 && lastId) {
+      var rest = [];
+      for (i = 0; i < pool.length; i++) {
+        if (pool[i].id !== lastId) { rest.push(pool[i]); }
+      }
+      if (rest.length) { pool = rest; }
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
   /* 复习间隔（天）：第一次成功半天后再看一遍，之后逐步拉开 */
   var MISTAKE_SPACE = [0.5, 1, 2, 4, 7, 15, 30, 60];
 
@@ -422,6 +442,7 @@
     mistakeDueAt: mistakeDueAt,
     isDue: isDue,
     sortMistakes: sortMistakes,
-    parseCourseList: parseCourseList
+    parseCourseList: parseCourseList,
+    pickTrackFor: pickTrackFor
   };
 });

@@ -17,16 +17,16 @@
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;padding:0}
 
-/* 背景两层：远景地图 + 近景网格，随滚动/拖动错位，形成景深 */
+/* 背景两层：远景地图 + 近景网格，随滚动/拖动/倾斜错位，形成景深 */
 .bg{position:fixed;left:0;top:0;right:0;bottom:0;z-index:0;pointer-events:none;overflow:hidden;background:var(--bg)}
 .bg-far{
   position:absolute;left:-6%;top:-6%;width:112%;height:112%;
-  background:url(bg.jpg) center center / cover no-repeat;
-  opacity:.55;-webkit-transform:translate3d(0,0,0);transform:translate3d(0,0,0);
+  background:url(bg.jpg) center center / contain no-repeat;
+  opacity:.4;-webkit-transform:translate3d(0,0,0);transform:translate3d(0,0,0);
 }
 .bg-near{
   position:absolute;left:-6%;top:-6%;width:112%;height:112%;
-  opacity:.5;-webkit-transform:translate3d(0,0,0);transform:translate3d(0,0,0);
+  opacity:.42;-webkit-transform:translate3d(0,0,0);transform:translate3d(0,0,0);
   background-image:
     linear-gradient(rgba(22,22,22,.05) 1px,transparent 1px),
     linear-gradient(90deg,rgba(22,22,22,.05) 1px,transparent 1px);
@@ -85,6 +85,12 @@ button{touch-action:manipulation}
 .topmeta{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;color:var(--muted)}
 .topmeta #topRate{color:#111;font-weight:600}
 .topmeta .sep{color:var(--line-2)}
+.bgmbtn{
+  font:inherit;font-size:13px;line-height:1;
+  width:26px;height:26px;padding:0;margin-right:6px;
+  background:transparent;border:1px solid var(--line-2);color:var(--dim);
+}
+.bgmbtn.on{background:var(--accent);border-color:#111;color:#111}
 
 /* ---------- 视图 ---------- */
 .view{display:none;flex:1;min-height:0;padding:0 var(--pad) 14px}
@@ -145,6 +151,7 @@ body.show-sticker .mascot:empty{display:none}
   pointer-events:none;text-align:center;
 }
 .dial-mid i{font-style:normal;font-size:10px;letter-spacing:.26em;color:var(--dim)}
+.dial-mid .d-dot{width:14px;height:14px;margin-bottom:10px}
 .dial-mid b{font-size:46px;font-weight:700;line-height:1.1;margin-top:6px;letter-spacing:.02em}
 .dial-mid em{font-style:normal;font-family:var(--mono);font-size:28px;color:var(--muted);margin-top:2px}
 .dial-mid span{font-size:13px;color:var(--dim);margin-top:10px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -300,7 +307,11 @@ input:focus,textarea:focus{outline:none;border-color:#111}
 /* ---------- 国策：树 + 右侧详情 ---------- */
 #view-policy.active{display:flex;flex-direction:column;overflow:hidden}
 .pol-body{flex:1;display:flex;min-height:0}
-.pol-tree-area{flex:1;min-width:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:14px}
+.pol-tree-area{
+  flex:1;min-width:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding-bottom:14px;
+  background:rgba(255,255,255,.35);
+}
 .pol-detail{
   width:296px;flex:0 0 296px;
   border-left:1px solid var(--line);
@@ -323,7 +334,15 @@ input:focus,textarea:focus{outline:none;border-color:#111}
   padding-top:14px;border-top:1px solid var(--line)}
 
 .tree-scroll{overflow:auto;-webkit-overflow-scrolling:touch;padding:18px 20px 24px}
-.tree{position:relative;margin:0 auto}
+.tree{
+  position:relative;margin:0 auto;
+  /* 图纸网格：正好一格 = 一个节点位（122 × 94） */
+  background-image:
+    linear-gradient(rgba(22,22,22,.055) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(22,22,22,.055) 1px,transparent 1px);
+  background-size:122px 94px;
+  background-position:-1px -1px;
+}
 .tsvg{position:absolute;left:0;top:0;overflow:visible}
 .tsvg path{fill:none;stroke:#D8B300;stroke-width:3;stroke-linejoin:miter}
 .tsvg path.off{stroke:#DCDCD6}
