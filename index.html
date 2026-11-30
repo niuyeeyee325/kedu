@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -14,6 +14,11 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+
+<div class="bg" aria-hidden="true">
+  <div class="bg-far" id="bgFar"></div>
+  <div class="bg-near" id="bgNear"></div>
+</div>
 
 <div class="rotate">
   <div class="rot-ico">↻</div>
@@ -117,17 +122,22 @@
       <div class="ptitle"><i>// POLICY</i><b>国策</b></div>
       <div class="pact"><span id="polSummary" class="pmeta">—</span></div>
     </div>
-    <div class="seg-tabs2" id="polViewTabs">
-      <button data-polview="tree" class="on">国策树</button>
-      <button data-polview="list">列表</button>
-    </div>
-    <div id="polTreeWrap">
-      <div class="tree-scroll">
-        <div class="tree" id="polTree"></div>
+    <div class="pol-body">
+      <div class="pol-tree-area">
+        <div class="seg-tabs2" id="polViewTabs">
+          <button data-polview="tree" class="on">国策树</button>
+          <button data-polview="list">列表</button>
+        </div>
+        <div id="polTreeWrap">
+          <div class="tree-scroll">
+            <div class="tree" id="polTree"></div>
+          </div>
+        </div>
+        <div id="polList"></div>
+        <button class="btn wide" id="polAdd">＋ 新增国策</button>
       </div>
+      <aside class="pol-detail" id="polDetail"></aside>
     </div>
-    <div id="polList"></div>
-    <button class="btn wide" id="polAdd">＋ 新增国策</button>
   </section>
 
   <!-- ============ 错题 ============ -->

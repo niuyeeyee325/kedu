@@ -1,4 +1,4 @@
-/* 刻度 —— app.js
+﻿/* 刻度 —— app.js
  * v0.1：状态机打点 + 今日时间轴 + 记录补改 + 数据导出
  * 目标设备：iPad mini 3 / iOS 12.5.7 / Safari 12
  */
@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.8.1';
+  var APP_VERSION = 'v0.9.0';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '网课', color: '#111111' },
@@ -44,6 +44,7 @@
   var mkSheet = null;
   var mkFilter = 'due';
   var polView = 'tree';
+  var polSel = '';
   var trendRange = 7;
   var gapSkipFor = '';
   var renderedDay = 0;
@@ -599,6 +600,10 @@
     else { renderPolicyList(now, today, off); }
   }
 
+  var TN = 64;
+  var TN_GX = 58;
+  var TN_GY = 30;
+
   function renderPolicyTree(now, today, off) {
     var lay = C.treeLayout(db.policies || []);
     var box = $('polTree');
@@ -607,49 +612,109 @@
       box.style.width = 'auto';
       box.style.height = 'auto';
       box.innerHTML = '<div class="tree-empty">还没有国策。<br>从一条「最烂的一天也能做到」的开始。</div>';
+      renderPolicyDetail(now, today, off);
       return;
     }
 
-    var W = lay.cols * NODE_W + Math.max(0, lay.cols - 1) * GAP_X;
-    var H = lay.rows * NODE_H + Math.max(0, lay.rows - 1) * GAP_Y;
+    var W = lay.cols * TN + Math.max(0, lay.cols - 1) * TN_GX;
+    var H = lay.rows * TN + Math.max(0, lay.rows - 1) * TN_GY;
 
-    var paths = '';
-    for (var e = 0; e < lay.edges.length; e++) {
-      var ed = lay.edges[e];
-      var x1 = ed.x1 * (NODE_W + GAP_X) + NODE_W;
-      var y1 = ed.y1 * (NODE_H + GAP_Y) + NODE_H / 2;
-      var x2 = ed.x2 * (NODE_W + GAP_X);
-      var y2 = ed.y2 * (NODE_H + GAP_Y) + NODE_H / 2;
-      var dx = Math.max(16, (x2 - x1) / 2);
-      paths += '<path d="M' + x1 + ' ' + y1 +
-               ' C' + (x1 + dx) + ' ' + y1 + ', ' + (x2 - dx) + ' ' + y2 +
-               ', ' + x2 + ' ' + y2 + '"/>';
+    var guides = '';
+    for (var g = 1; g < lay.cols; g++) {
+      guides += '<div class="tguide" style="left:' +
+                (g * (TN + TN_GX) - TN_GX / 2) + 'px"></div>';
     }
 
-    var h = '<svg class="tsvg" width="' + W + '" height="' + H + '">' + paths + '</svg>';
+    var wires = '';
+    for (var e = 0; e < lay.edges.length; e++) {
+      var ed = lay.edges[e];
+      var x1 = ed.x1 * (TN + TN_GX) + TN / 2;
+      var y1 = ed.y1 * (TN + TN_GY) + TN;
+      var x2 = ed.x2 * (TN + TN_GX) + TN / 2;
+      var y2 = ed.y2 * (TN + TN_GY);
+      var d;
+      if (Math.abs(x1 - x2) < 1) {
+        d = 'M' + x1 + ' ' + y1 + ' V' + y2;
+      } else {
+        var mid = y1 + Math.max(14, (y2 - y1) / 2);
+        d = 'M' + x1 + ' ' + y1 + ' V' + mid + ' H' + x2 + ' V' + y2;
+      }
+      wires += '<path class="' + (off[ed.to] ? 'off' : '') + '" d="' + d + '"/>';
+    }
+
+    var h = '<svg class="tsvg" width="' + W + '" height="' + H + '">' + wires + '</svg>' + guides;
 
     for (var i = 0; i < lay.nodes.length; i++) {
       var n = lay.nodes[i];
       var p = n.p;
       var isOff = !!off[p.id];
-      var st = isOff ? { ok: null, label: '已熄灭' } : policyStatusOn(p, today, now);
-      var cls = isOff ? 'st-off' : (st.ok === true ? 'st-ok' : (st.ok === false ? 'st-ng' : 'st-wait'));
-      var x = n.col * (NODE_W + GAP_X);
-      var y = n.row * (NODE_H + GAP_Y);
-      var btn = '';
-      if (!isOff && p.check && p.check.kind === 'manual' && st.ok !== true) {
-        btn = '<button class="tn-check" data-check="' + esc(p.id) + '">✓</button>';
-      }
-      h += '<div class="tnode ' + cls + (isOff ? ' off' : '') + '" data-pol="' + esc(p.id) + '"' +
-           ' style="left:' + x + 'px;top:' + y + 'px;width:' + NODE_W + 'px;height:' + NODE_H + 'px">' +
-             '<span class="tn-title">' + esc(p.title) + '</span>' +
-             '<span class="tn-sub">' + esc(st.label) + '</span>' + btn +
+      var st = isOff ? { ok: null } : policyStatusOn(p, today, now);
+      var cls = 'tn' + (isOff ? ' off' : '') + (p.id === polSel ? ' sel' : '');
+      var tick = (!isOff && st.ok === true) ? '<span class="tick">✓</span>' : '';
+      var x = n.col * (TN + TN_GX);
+      var y = n.row * (TN + TN_GY);
+      h += '<div class="' + cls + '" data-tn="' + esc(p.id) + '"' +
+           ' style="left:' + x + 'px;top:' + y + 'px;width:' + TN + 'px;height:' + TN + 'px">' +
+             '<i>' + esc((p.title || '?').charAt(0)) + '</i>' + tick +
            '</div>';
     }
 
     box.style.width = W + 'px';
     box.style.height = H + 'px';
     box.innerHTML = h;
+    renderPolicyDetail(now, today, off);
+  }
+
+  function ruleText(p) {
+    var chk = (p && p.check) || { kind: 'manual' };
+    switch (chk.kind) {
+      case 'lie_before': return chk.arg + ' 前进入「睡觉」';
+      case 'no_video_after': return chk.arg + ' 之后不刷视频';
+      case 'wake_clear': return '起床后 ' + chk.arg + ' 分钟内不碰手机';
+      case 'focus_min': return '「网课」累计 ≥ ' + chk.arg + ' 分钟';
+      case 'video_max': return '「视频」累计 ≤ ' + chk.arg + ' 分钟';
+      default: return '手动打卡';
+    }
+  }
+
+  function renderPolicyDetail(now, today, off) {
+    var box = $('polDetail');
+    if (!box) { return; }
+    var p = polSel ? findPolicy(polSel) : null;
+    if (!p) {
+      box.innerHTML = '<div class="pd-k">// NODE</div>' +
+        '<p class="pd-hint">点树上的方块看详情。<br>' +
+        '黄块 = 生效中，白块 = 已熄灭；右下角黑点是「今天做到了」。</p>';
+      return;
+    }
+    var isOff = !!off[p.id];
+    var st = isOff ? { ok: null, label: '已熄灭' } : policyStatusOn(p, today, now);
+    var color = st.ok === true ? '#161616' : (st.ok === false ? '#D8B300' : '#C2C2BC');
+    var days = '';
+    for (var d = 6; d >= 0; d--) {
+      var day = C.addDays(today, -d);
+      var s2 = isOff ? { ok: null } : policyStatusOn(p, day, now);
+      days += '<i class="' + (s2.ok === true ? 'ok' : (s2.ok === false ? 'ng' : '')) + '"></i>';
+    }
+    var btn = '';
+    if (!isOff && p.check && p.check.kind === 'manual') {
+      btn = '<button class="btn" data-tndone="' + esc(p.id) + '">' +
+            (st.ok === true ? '取消打卡' : '打卡') + '</button>';
+    }
+    box.innerHTML =
+      '<div class="pd-k">// NODE</div>' +
+      '<div class="pd-title">' + esc(p.title) + '</div>' +
+      '<p class="pd-rule">判定：' + esc(ruleText(p)) + '</p>' +
+      (p.why ? '<p class="pd-rule">' + esc(p.why) + '</p>' : '') +
+      '<div class="pd-stat"><i style="background:' + color + '"></i>' +
+        esc(st.label || '待判定') + '</div>' +
+      '<div class="pd-days">' + days + '</div>' +
+      '<div class="pd-actions">' + btn +
+        '<button class="btn" data-tnedit="' + esc(p.id) + '">编辑</button>' +
+        '<button class="btn danger" data-tnoff="' + esc(p.id) + '">' +
+          (isOff ? '点亮' : '熄灭') + '</button>' +
+      '</div>' +
+      '<p class="pd-hint">熄灭只变灰，记录一条不删；点亮后子国策一起恢复。</p>';
   }
 
   function renderPolicyList(now, today, off) {
@@ -1700,9 +1765,11 @@
     var parent = $('polParent').value || '';
     var why = ($('polWhy').value || '').replace(/\s+/g, ' ').trim().slice(0, 60);
 
+    var pid = polSheet.oldId;
     if (polSheet.mode === 'new') {
+      pid = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       db.policies.push({
-        id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+        id: pid,
         parent: parent,
         title: title,
         why: why,
@@ -1719,6 +1786,7 @@
       p.check = { kind: polSheet.kind, arg: arg };
     }
     saveNow();
+    polSel = pid;
     closePolSheet();
     renderPolicies();
     toast('已保存');
@@ -1734,6 +1802,7 @@
     var msg = n > 1 ? ('删除这条？它下面的 ' + (n - 1) + ' 条子国策也会一起删掉。') : '删除这条国策？';
     if (!window.confirm(msg)) { return; }
     db.policies = db.policies.filter(function (q) { return q.id !== p.id && !banned[q.id]; });
+    if (polSel === p.id || banned[polSel]) { polSel = ''; }
     saveNow();
     closePolSheet();
     renderPolicies();
@@ -1896,6 +1965,31 @@
         return;
       }
 
+      hit = t.closest('[data-tn]');
+      if (hit) { polSel = hit.getAttribute('data-tn'); renderPolicies(); return; }
+
+      hit = t.closest('[data-tnedit]');
+      if (hit) {
+        var pe = findPolicy(hit.getAttribute('data-tnedit'));
+        if (pe) { openPolicySheet(pe); }
+        return;
+      }
+
+      hit = t.closest('[data-tnoff]');
+      if (hit) {
+        var pf = findPolicy(hit.getAttribute('data-tnoff'));
+        if (pf) {
+          pf.state = pf.state === 'off' ? 'active' : 'off';
+          saveNow();
+          renderPolicies();
+          toast(pf.state === 'off' ? '已熄灭，子国策一起变灰' : '已点亮');
+        }
+        return;
+      }
+
+      hit = t.closest('[data-tndone]');
+      if (hit) { toggleCheck(hit.getAttribute('data-tndone')); return; }
+
       hit = t.closest('[data-check]');
       if (hit) { toggleCheck(hit.getAttribute('data-check')); return; }
 
@@ -2053,6 +2147,62 @@
     toast('已清空');
   }
 
+  /* ---------------- 背景视差 ---------------- */
+
+  function initParallax() {
+    var far = $('bgFar');
+    var near = $('bgNear');
+    if (!far || !near) { return; }
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+
+    var tx = 0, ty = 0, sy = 0, pending = false;
+
+    function apply() {
+      pending = false;
+      var fx = sy * -0.5 + tx * -0.9;
+      var fy = ty * -0.9;
+      var nx = sy * -1.05 + tx * -1.9;
+      far.style.transform = 'translate3d(' + fx.toFixed(1) + 'px,' + fy.toFixed(1) + 'px,0)';
+      near.style.transform = 'translate3d(' + nx.toFixed(1) + 'px,' + (ty * -1.9).toFixed(1) + 'px,0)';
+    }
+    function kick() {
+      if (!pending) { pending = true; requestAnimationFrame(apply); }
+    }
+
+    document.addEventListener('scroll', function (e) {
+      var t = e.target;
+      if (!t || !t.className) { return; }
+      if (String(t.className).indexOf('view') < 0) { return; }
+      sy = Math.max(-400, Math.min(400, (t.scrollTop || 0) * 0.12));
+      kick();
+    }, true);
+
+    var sx0 = 0, sy0 = 0, dragging = false;
+    document.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) { return; }
+      dragging = true;
+      sx0 = e.touches[0].clientX;
+      sy0 = e.touches[0].clientY;
+    }, { passive: true });
+
+    document.addEventListener('touchmove', function (e) {
+      if (!dragging || e.touches.length !== 1) { return; }
+      tx = Math.max(-16, Math.min(16, (e.touches[0].clientX - sx0) * 0.22));
+      ty = Math.max(-16, Math.min(16, (e.touches[0].clientY - sy0) * 0.22));
+      kick();
+    }, { passive: true });
+
+    function reset() {
+      if (!dragging) { return; }
+      dragging = false;
+      tx = 0;
+      ty = 0;
+      kick();
+    }
+    document.addEventListener('touchend', reset, { passive: true });
+    document.addEventListener('touchcancel', reset, { passive: true });
+  }
+
   /* ---------------- 启动 ---------------- */
 
   function init() {
@@ -2075,6 +2225,7 @@
 
     bind();
     renderAll();
+    initParallax();
 
     tickTimer = setInterval(function () {
       if (document.hidden) { return; }
