@@ -1,4 +1,4 @@
-:root{
+﻿:root{
   --bg:#F4F4F2;
   --panel:#FFFFFF;
   --panel-2:#EFEFEB;
@@ -151,10 +151,11 @@ body.show-sticker .mascot:empty{display:none}
   pointer-events:none;text-align:center;
 }
 .dial-mid i{font-style:normal;font-size:10px;letter-spacing:.26em;color:var(--dim)}
-.dial-mid .d-dot{width:14px;height:14px;margin-bottom:10px}
-.dial-mid b{font-size:46px;font-weight:700;line-height:1.1;margin-top:6px;letter-spacing:.02em}
-.dial-mid em{font-style:normal;font-family:var(--mono);font-size:28px;color:var(--muted);margin-top:2px}
-.dial-mid span{font-size:13px;color:var(--dim);margin-top:10px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dial-mid .d-label{font-size:10px;letter-spacing:.26em;color:var(--dim)}
+.dial-mid .d-clock{font-family:var(--mono);font-size:46px;font-weight:600;line-height:1.1;margin-top:6px;letter-spacing:.02em}
+.dial-mid .d-date{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:5px}
+.dial-mid .d-now{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);margin-top:14px}
+.dial-mid .d-now .d-dot{width:8px;height:8px;margin:0}
 
 .hsum{
   display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center;

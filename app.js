@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.10.2';
+  var APP_VERSION = 'v0.11.0';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '网课', color: '#111111' },
@@ -370,26 +370,71 @@
     var pin = polar(cx, cy, R - 26, pd);
     var pout = polar(cx, cy, R + 30, pd);
 
-    var mid;
+    // 北京时间（UTC+8），与设备时区无关
+    var bj = new Date(now + 8 * 3600000);
+    var hh = bj.getUTCHours();
+    var mi = bj.getUTCMinutes();
+    var ss = bj.getUTCSeconds();
+    var clock = C.pad2(hh) + ':' + C.pad2(mi) + ':' + C.pad2(ss);
+    var bjDate = (bj.getUTCMonth() + 1) + '.' + bj.getUTCDate() +
+                 ' 周' + '日一二三四五六'.charAt(bj.getUTCDay());
+
+    var mid = '<div class="d-label">北京时间</div>' +
+              '<b class="d-clock" id="dialClock">' + clock + '</b>' +
+              '<div class="d-date">' + bjDate + '</div>';
     if (last) {
       var c = catOf(last.cat);
-      mid = '<div class="d-dot" style="background:' + c.color + '"></div>' +
-            '<i>NOW</i>' +
-            '<b>' + esc(c.name) + '</b>' +
-            '<em>' + clockStr(now - last.t) + '</em>' +
-            '<span>' + esc(last.title || '') + '</span>';
-    } else {
-      mid = '<i>STANDBY</i><b>待机</b><em>00:00</em><span>点左边开始</span>';
+      mid += '<div class="d-now">' +
+             '<span class="d-dot" style="background:' + c.color + '"></span>' +
+             esc(c.name) + ' ' + clockStr(now - last.t) + '</div>';
     }
 
     return '<svg viewBox="0 0 340 340" class="dialsvg">' +
              '<circle class="ring" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>' +
              ticks + arcs +
-             '<line class="needle" x1="' + pin.x.toFixed(1) + '" y1="' + pin.y.toFixed(1) +
+             '<line class="needle" id="needle" x1="' + pin.x.toFixed(1) + '" y1="' + pin.y.toFixed(1) +
              '" x2="' + pout.x.toFixed(1) + '" y2="' + pout.y.toFixed(1) + '"/>' +
-             '<circle class="ndot" cx="' + pout.x.toFixed(1) + '" cy="' + pout.y.toFixed(1) + '" r="3.5"/>' +
+             '<circle class="ndot" id="ndot" cx="' + pout.x.toFixed(1) + '" cy="' + pout.y.toFixed(1) + '" r="3.5"/>' +
            '</svg>' +
            '<div class="dial-mid">' + mid + '</div>';
+  }
+
+  /* 每秒：北京时间、指针、干员卡计时 */
+  function tickDial() {
+    if (view !== 'home' || document.hidden) { return; }
+    var now = Date.now();
+    var bj = new Date(now + 8 * 3600000);
+    var hh = bj.getUTCHours();
+    var mi = bj.getUTCMinutes();
+    var ss = bj.getUTCSeconds();
+
+    var clockEl = $('dialClock');
+    if (clockEl) {
+      clockEl.textContent = C.pad2(hh) + ':' + C.pad2(mi) + ':' + C.pad2(ss);
+    }
+
+    var deg = (hh * 3600 + mi * 60 + ss) / 86400 * 360;
+    var cx = 170, cy = 170, R = 126;
+    var pin = polar(cx, cy, R - 26, deg);
+    var pout = polar(cx, cy, R + 30, deg);
+
+    var ln = $('needle');
+    if (ln) {
+      ln.setAttribute('x1', pin.x.toFixed(1));
+      ln.setAttribute('y1', pin.y.toFixed(1));
+      ln.setAttribute('x2', pout.x.toFixed(1));
+      ln.setAttribute('y2', pout.y.toFixed(1));
+    }
+    var dt = $('ndot');
+    if (dt) {
+      dt.setAttribute('cx', pout.x.toFixed(1));
+      dt.setAttribute('cy', pout.y.toFixed(1));
+    }
+
+    if (db.events.length) {
+      var od = $('opDur');
+      if (od) { od.textContent = clockStr(now - db.events[db.events.length - 1].t); }
+    }
   }
 
   function renderHome() {
@@ -2516,8 +2561,8 @@
     tickTimer = setInterval(function () {
       if (document.hidden) { return; }
       if (sheet) { return; }
-      if (view === 'home') { renderHome(); }
-    }, 20000);
+      tickDial();
+    }, 1000);
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(function () {});
