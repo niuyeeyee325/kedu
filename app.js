@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.10.1';
+  var APP_VERSION = 'v0.10.2';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '网课', color: '#111111' },
@@ -889,6 +889,15 @@
     return window.caches.open('kedu-music');
   }
 
+  function guessAudioMime(name) {
+    var ext = String(name || '').toLowerCase().replace(/^.*\./, '');
+    var map = {
+      mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac',
+      wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg'
+    };
+    return map[ext] || 'audio/mpeg';
+  }
+
   function addMusicFiles(files) {
     if (!files || !files.length) { return; }
     var list = [];
@@ -898,7 +907,7 @@
       list.forEach(function (f) {
         chain = chain.then(function () {
           var id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-          var body = new Response(f, { headers: { 'Content-Type': f.type || 'audio/mpeg' } });
+          var body = new Response(f, { headers: { 'Content-Type': f.type || guessAudioMime(f.name) } });
           return c.put('music/' + id, body).then(function () {
             if (!db.music) { db.music = []; }
             db.music.push({ id: id, name: f.name, size: f.size || 0, pages: [] });
