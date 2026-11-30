@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.11.1';
+  var APP_VERSION = 'v0.11.2';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '网课', color: '#111111' },
@@ -362,12 +362,15 @@
       var d1 = (s.start - today) / DAY * 360;
       var d2 = (s.end - today) / DAY * 360;
       if (d2 - d1 < 0.35) { continue; }
-      arcs += '<path class="arc" d="' + arcD(cx, cy, R, d1, d2) +
+      arcs += '<path class="arc"' + (s.open ? ' id="arcOpen"' : '') +
+              ' d="' + arcD(cx, cy, R, d1, d2) +
               '" stroke="' + catOf(s.cat).color + '"/>';
     }
 
-    // 整盘按北京时间旋转，让"现在"永远停在顶部的指针下
+    // 指针跟着北京时间走
     var degNow = (now - today) / DAY * 360;
+    var pin = polar(cx, cy, R - 26, degNow);
+    var pout = polar(cx, cy, R + 30, degNow);
 
     var bj = new Date(now + 8 * 3600000);
     var hh = bj.getUTCHours();
@@ -389,20 +392,20 @@
 
     return '<svg viewBox="0 0 340 340" class="dialsvg">' +
              '<circle class="ring" cx="' + cx + '" cy="' + cy + '" r="' + R + '"/>' +
-             '<g id="dialRot" transform="rotate(' + (-degNow).toFixed(2) + ' ' + cx + ' ' + cy + ')">' +
-               ticks + arcs +
-             '</g>' +
-             '<line class="needle" x1="' + cx + '" y1="' + (cy - R + 26) +
-             '" x2="' + cx + '" y2="' + (cy - R - 30) + '"/>' +
-             '<circle class="ndot" cx="' + cx + '" cy="' + (cy - R - 30) + '" r="3.5"/>' +
+             ticks + arcs +
+             '<line class="needle" id="needle" x1="' + pin.x.toFixed(1) + '" y1="' + pin.y.toFixed(1) +
+             '" x2="' + pout.x.toFixed(1) + '" y2="' + pout.y.toFixed(1) + '"/>' +
+             '<circle class="ndot" id="ndot" cx="' + pout.x.toFixed(1) +
+             '" cy="' + pout.y.toFixed(1) + '" r="3.5"/>' +
            '</svg>' +
            '<div class="dial-mid">' + mid + '</div>';
   }
 
-  /* 每秒：北京时间、整盘旋转、干员卡计时 */
+  /* 每秒：北京时间、指针、正在记录那一段的弧线、干员卡计时 */
   function tickDial() {
     if (view !== 'home' || document.hidden) { return; }
     var now = Date.now();
+    var today = C.startOfDay(now);
     var bj = new Date(now + 8 * 3600000);
     var hh = bj.getUTCHours();
     var mi = bj.getUTCMinutes();
@@ -413,10 +416,31 @@
       clockEl.textContent = C.pad2(hh) + ':' + C.pad2(mi) + ':' + C.pad2(ss);
     }
 
-    var deg = (hh * 3600 + mi * 60 + ss) / 86400 * 360;
-    var g = $('dialRot');
-    if (g) {
-      g.setAttribute('transform', 'rotate(' + (-deg).toFixed(2) + ' 170 170)');
+    var deg = (now - today) / DAY * 360;
+    var cx = 170, cy = 170, R = 126;
+    var pin = polar(cx, cy, R - 26, deg);
+    var pout = polar(cx, cy, R + 30, deg);
+
+    var ln = $('needle');
+    if (ln) {
+      ln.setAttribute('x1', pin.x.toFixed(1));
+      ln.setAttribute('y1', pin.y.toFixed(1));
+      ln.setAttribute('x2', pout.x.toFixed(1));
+      ln.setAttribute('y2', pout.y.toFixed(1));
+    }
+    var dt = $('ndot');
+    if (dt) {
+      dt.setAttribute('cx', pout.x.toFixed(1));
+      dt.setAttribute('cy', pout.y.toFixed(1));
+    }
+
+    // 正在记录的那一段，弧线跟着指针一起长
+    var arc = $('arcOpen');
+    if (arc && db.events.length) {
+      var lastEv = db.events[db.events.length - 1];
+      var from = Math.max(lastEv.t, today);
+      var d1 = (from - today) / DAY * 360;
+      arc.setAttribute('d', arcD(cx, cy, R, d1, deg));
     }
 
     if (db.events.length) {
