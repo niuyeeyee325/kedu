@@ -1,4 +1,4 @@
-﻿/* 刻度 · app.js
+/* 刻度 —— app.js
  * v0.1：状态机打点 + 今日时间轴 + 记录补改 + 数据导出
  * 目标设备：iPad mini 3 / iOS 12.5.7 / Safari 12
  */
@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.8.0';
+  var APP_VERSION = 'v0.8.1';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '网课', color: '#111111' },
@@ -555,7 +555,7 @@
            '<span class="row-main"><b>' + esc(c.name) + '</b>' +
            (s.title ? '<em>' + esc(s.title) + '</em>' : '') + long + '</span>' +
            '<span class="row-time">' + C.fmtTime(s.start) + '–' + C.fmtTime(s.end) +
-           ' · ' + C.fmtDur(s.end - s.start) + '</span></div>';
+           ' │ ' + C.fmtDur(s.end - s.start) + '</span></div>';
     }
     if (!h) { h = '<div class="empty">这一天没有记录</div>'; }
     $('logList').innerHTML = h;
@@ -870,9 +870,10 @@
         if (db.events[j].title === c.name) { n++; }
       }
       h += '<div class="row tap" data-courserow="' + esc(c.id) + '">' +
+             '<span class="idx">' + (shown < 10 ? '0' + shown : shown) + '</span>' +
              '<span class="row-main"><b>' + esc(c.name) + '</b>' +
              '<em>' + (c.used ? '上次 ' + C.fmtDate(c.used) : '还没用过') +
-             (n ? ' · 挂了 ' + n + ' 次' : '') + '</em></span>' +
+             (n ? ' │ 挂了 ' + n + ' 次' : '') + '</em></span>' +
              '<span class="row-time">›</span></div>';
     }
     if (!shown) {
@@ -1058,10 +1059,11 @@
       if (mkFilter === 'done' && m.state !== 'done') { continue; }
       shown++;
       h += '<div class="row tap" data-mk="' + esc(m.id) + '">' +
+             '<span class="idx">' + (shown < 10 ? '0' + shown : shown) + '</span>' +
              '<span class="mk-subject">' + esc(m.subject || '未分科') + '</span>' +
              '<span class="row-main"><b>' + esc(m.q) + '</b>' +
              (m.why ? '<em>' + esc(m.why) + '</em>' : '') + '</span>' +
-             '<span class="row-time">' + (m.reps ? m.reps + '次 · ' : '') + dueLabel(m, now) + '</span>' +
+             '<span class="row-time">' + (m.reps ? m.reps + '次 │ ' : '') + dueLabel(m, now) + '</span>' +
            '</div>';
     }
     if (!shown) {
@@ -1093,7 +1095,7 @@
 
     var info = '';
     if (!isNew) {
-      info = '<p class="hint tiny">复习过 ' + (cur.reps || 0) + ' 次 · 下次 ' + dueLabel(cur, Date.now()) + '</p>';
+      info = '<p class="hint tiny">复习过 ' + (cur.reps || 0) + ' 次 │ 下次 ' + dueLabel(cur, Date.now()) + '</p>';
     }
 
     var html =
@@ -1249,7 +1251,7 @@
       h += '<div class="row tap' + (c.archived ? ' dim' : '') + '" data-catrow="' + esc(c.id) + '">' +
              '<span class="dot" style="background:' + c.color + '"></span>' +
              '<span class="row-main"><b>' + esc(c.name) + '</b>' +
-             '<em>' + (c.archived ? '已归档 · ' : '') + n + ' 条记录</em></span>' +
+             '<em>' + (c.archived ? '已归档 │ ' : '') + n + ' 条记录</em></span>' +
              '<span class="row-time">›</span>' +
            '</div>';
     }
@@ -1467,7 +1469,7 @@
     $('statCount').textContent = db.events.length + ' 条';
     $('statFrom').textContent = first ? C.fmtDate(first) : '—';
     $('statSize').textContent = humanSize(json);
-    $('verText').textContent = '刻度 ' + APP_VERSION + ' · 数据只存在这台设备，不上传任何服务器';
+    $('verText').textContent = '刻度 ' + APP_VERSION + ' │ 数据只存在这台设备，不上传任何服务器';
 
     renderCatManager();
     renderCourses();

@@ -23,6 +23,8 @@
 
 <div class="app">
 
+  <div class="tri" aria-hidden="true"></div>
+
   <header class="topbar">
     <div class="brand"><b>KEDU</b><i>//</i><span>刻度</span></div>
     <div class="topmeta">
@@ -62,11 +64,11 @@
     </div>
 
     <nav class="botnav">
-      <button class="tile" data-go="course"><b>课程库</b><em id="navCourse">—</em></button>
-      <button class="tile" data-go="policy"><b>国策</b><em id="navPolicy">—</em></button>
-      <button class="tile" data-go="mistake"><b>错题</b><em id="navMistake">—</em></button>
-      <button class="tile" data-go="log"><b>记录</b><em id="navLog">—</em></button>
-      <button class="tile" data-go="settings"><b>设置</b><em id="navSet">总览</em></button>
+      <button class="tile" data-go="course"><i>COURSE</i><b>课程库</b><em id="navCourse">—</em></button>
+      <button class="tile" data-go="policy"><i>POLICY</i><b>国策</b><em id="navPolicy">—</em></button>
+      <button class="tile" data-go="mistake"><i>REVIEW</i><b>错题</b><em id="navMistake">—</em></button>
+      <button class="tile" data-go="log"><i>LOG</i><b>记录</b><em id="navLog">—</em></button>
+      <button class="tile" data-go="settings"><i>SET</i><b>设置</b><em id="navSet">总览</em></button>
     </nav>
   </section>
 
@@ -74,7 +76,7 @@
   <section id="view-log" class="view">
     <div class="pagehead">
       <button class="back" data-go="home">◀ 返回</button>
-      <div class="ptitle"><i>LOG</i><b>记录</b></div>
+      <div class="ptitle"><i>// LOG</i><b>记录</b></div>
       <div class="pact"></div>
     </div>
     <div class="split">
@@ -112,7 +114,7 @@
   <section id="view-policy" class="view">
     <div class="pagehead">
       <button class="back" data-go="home">◀ 返回</button>
-      <div class="ptitle"><i>POLICY</i><b>国策</b></div>
+      <div class="ptitle"><i>// POLICY</i><b>国策</b></div>
       <div class="pact"><span id="polSummary" class="pmeta">—</span></div>
     </div>
     <div class="seg-tabs2" id="polViewTabs">
@@ -132,7 +134,7 @@
   <section id="view-mistake" class="view">
     <div class="pagehead">
       <button class="back" data-go="home">◀ 返回</button>
-      <div class="ptitle"><i>REVIEW</i><b>错题</b></div>
+      <div class="ptitle"><i>// REVIEW</i><b>错题</b></div>
       <div class="pact"><button class="mini" id="mkAdd">＋ 记一道</button></div>
     </div>
     <div class="mk-sum" id="mkSummary">今天没有要复习的</div>
@@ -149,7 +151,7 @@
   <section id="view-course" class="view">
     <div class="pagehead">
       <button class="back" data-go="home">◀ 返回</button>
-      <div class="ptitle"><i>COURSE</i><b>课程库</b></div>
+      <div class="ptitle"><i>// COURSE</i><b>课程库</b></div>
       <div class="pact">
         <button class="mini" id="courseAdd">＋ 新增</button>
         <button class="mini" id="courseBulk">批量粘贴</button>
@@ -163,7 +165,7 @@
   <section id="view-settings" class="view">
     <div class="pagehead">
       <button class="back" data-go="home">◀ 返回</button>
-      <div class="ptitle"><i>SET</i><b>设置</b></div>
+      <div class="ptitle"><i>// SET</i><b>设置</b></div>
       <div class="pact"><span id="verText" class="pmeta">—</span></div>
     </div>
 
@@ -171,7 +173,7 @@
       <div class="col-l">
         <div class="warnbar" id="backupBar" hidden></div>
 
-        <h2 class="h">备份</h2>
+        <h2 class="h"><i>//</i>BACKUP 备份</h2>
         <div class="stats">
           <div><span id="statCount">—</span><em>记录条数</em></div>
           <div><span id="statFrom">—</span><em>最早一天</em></div>
@@ -183,7 +185,7 @@
           <button class="btn" id="shareExport">分享</button>
         </div>
 
-        <h2 class="h">导入</h2>
+        <h2 class="h"><i>//</i>IMPORT 导入</h2>
         <input type="file" id="importFile" accept="application/json,text/plain,.json,.txt">
         <textarea id="importBox" rows="3" placeholder="或者把备份内容粘到这里" spellcheck="false"></textarea>
         <div class="btn-row">
@@ -191,12 +193,12 @@
           <button class="btn" id="importReplacePaste">覆盖导入</button>
         </div>
 
-        <h2 class="h">危险</h2>
+        <h2 class="h"><i>//</i>DANGER 危险</h2>
         <button class="btn danger wide" id="clearAll">清空所有记录</button>
       </div>
 
       <div class="col-r">
-        <h2 class="h">贴纸</h2>
+        <h2 class="h"><i>//</i>STICKER 贴纸</h2>
         <div class="list">
           <div class="row tap" data-sticker-toggle="1">
             <span class="row-main"><b>随机贴纸</b><em>左下角干员卡，每次打开随机换一张</em></span>
@@ -204,12 +206,12 @@
           </div>
         </div>
 
-        <h2 class="h">分类</h2>
+        <h2 class="h"><i>//</i>CATEGORY 分类</h2>
         <p class="hint">用不上的归档就好，历史记录不会丢。</p>
         <div class="list" id="catManager"></div>
         <button class="btn wide" id="catAdd">＋ 新增分类</button>
 
-        <h2 class="h">装到桌面</h2>
+        <h2 class="h"><i>//</i>INSTALL 装到桌面</h2>
         <p class="hint">用 Safari 打开本页 → 分享 → 添加到主屏幕。之后断网也能用。</p>
       </div>
     </div>
