@@ -10,13 +10,13 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.7.0';
+  var APP_VERSION = 'v0.8.0';
 
   var DEFAULT_CATS = [
-    { id: 'study', name: '网课', color: '#E8FF3E' },
-    { id: 'meal', name: '吃饭', color: '#FF8A3D' },
+    { id: 'study', name: '网课', color: '#111111' },
+    { id: 'meal', name: '吃饭', color: '#F2703A' },
     { id: 'idle', name: '睡觉', color: '#6F86A8' },
-    { id: 'life', name: '其他', color: '#8B9299' }
+    { id: 'life', name: '其他', color: '#B4B9BD' }
   ];
 
   var POLICY_TYPES = [
@@ -138,7 +138,7 @@
   function migrateCats() {
     if (db.settings && db.settings.catVer >= 2) { return; }
     var keep = { study: '网课', idle: '睡觉', life: '其他' };
-    var colors = { study: '#E8FF3E', meal: '#FF8A3D', idle: '#6F86A8', life: '#8B9299' };
+    var colors = { study: '#111111', meal: '#F2703A', idle: '#6F86A8', life: '#B4B9BD' };
     var target = { study: 1, meal: 1, idle: 1, life: 1 };
     var have = {};
     var i;
@@ -150,7 +150,7 @@
       if (colors[c.id]) { c.color = colors[c.id]; }
     }
     if (!have.meal) {
-      db.cats.push({ id: 'meal', name: '吃饭', color: '#FF8A3D' });
+      db.cats.push({ id: 'meal', name: '吃饭', color: '#F2703A' });
     }
     // 引用已归档分类的国策改成手动，不然会永远显示"守住了"
     var changed = 0;

@@ -1,13 +1,13 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="刻度">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="format-detection" content="telephone=no">
-<meta name="theme-color" content="#0B0B0C">
+<meta name="theme-color" content="#F4F5F2">
 <title>刻度 KEDU</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -56,19 +56,18 @@
           <button class="mini" data-gap="fill">记一段</button>
           <button class="mini ghost" data-gap="skip">忽略</button>
         </div>
+        <div class="hsum" id="homeFoot"></div>
       </div>
-
-      <aside class="hr">
-        <button class="tile" data-go="course"><i>COURSE</i><b>课程库</b><em id="navCourse">—</em></button>
-        <button class="tile" data-go="policy"><i>POLICY</i><b>国策</b><em id="navPolicy">—</em></button>
-        <button class="tile" data-go="mistake"><i>REVIEW</i><b>错题</b><em id="navMistake">—</em></button>
-        <button class="tile" data-go="log"><i>LOG</i><b>记录</b><em id="navLog">—</em></button>
-        <button class="tile" data-go="settings"><i>SET</i><b>设置</b><em id="navSet">总览</em></button>
-      </aside>
 
     </div>
 
-    <div class="foot" id="homeFoot"></div>
+    <nav class="botnav">
+      <button class="tile" data-go="course"><b>课程库</b><em id="navCourse">—</em></button>
+      <button class="tile" data-go="policy"><b>国策</b><em id="navPolicy">—</em></button>
+      <button class="tile" data-go="mistake"><b>错题</b><em id="navMistake">—</em></button>
+      <button class="tile" data-go="log"><b>记录</b><em id="navLog">—</em></button>
+      <button class="tile" data-go="settings"><b>设置</b><em id="navSet">总览</em></button>
+    </nav>
   </section>
 
   <!-- ============ 记录 ============ -->
