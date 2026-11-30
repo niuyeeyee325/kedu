@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.12.1';
+  var APP_VERSION = 'v0.12.2';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '网课', color: '#111111' },
@@ -2585,67 +2585,105 @@
     var far = $('bgFar');
     var near = $('bgNear');
     if (!far || !near) { return; }
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
 
-    var tx = 0, ty = 0, sy = 0, pending = false;
+    var gx = 0, gy = 0;      // 陀螺仪
+    var dy = 0;              // 手指拖动
+    var sc = 0;              // 滚动
+    var cx = 0, cy = 0;      // 当前（缓动后）
+    var raf = 0;
+    var gyroOn = false;
 
-    function apply() {
-      pending = false;
-      var fx = sy * -0.5 + tx * -0.9;
-      var fy = ty * -0.9;
-      var nx = sy * -1.05 + tx * -1.9;
-      far.style.transform = 'translate3d(' + fx.toFixed(1) + 'px,' + fy.toFixed(1) + 'px,0)';
-      near.style.transform = 'translate3d(' + nx.toFixed(1) + 'px,' + (ty * -1.9).toFixed(1) + 'px,0)';
+    function clamp(v, m) { return v < -m ? -m : (v > m ? m : v); }
+    function targetX() { return clamp(gx + dy, 46); }
+    function targetY() { return clamp(gy + sc, 34); }
+
+    function paint() {
+      far.style.transform = 'translate3d(' + (cx * 0.6).toFixed(1) + 'px,' + (cy * 0.6).toFixed(1) + 'px,0)';
+      near.style.transform = 'translate3d(' + (cx * 1.5).toFixed(1) + 'px,' + (cy * 1.5).toFixed(1) + 'px,0)';
+    }
+
+    function loop() {
+      raf = 0;
+      var tx = targetX();
+      var ty = targetY();
+      cx += (tx - cx) * 0.18;
+      cy += (ty - cy) * 0.18;
+      paint();
+      if (Math.abs(tx - cx) > 0.2 || Math.abs(ty - cy) > 0.2) {
+        raf = requestAnimationFrame(loop);
+      }
     }
     function kick() {
-      if (!pending) { pending = true; requestAnimationFrame(apply); }
+      if (!raf) { raf = requestAnimationFrame(loop); }
     }
 
+    /* iOS 12.2 起：必须由用户手势申请陀螺仪权限，否则 deviceorientation 永远不来 */
+    function startGyro() {
+      if (gyroOn) { return; }
+      gyroOn = true;
+      var base = null;
+      window.addEventListener('deviceorientation', function (e) {
+        if (e.beta == null || e.gamma == null) { return; }
+        if (!base) { base = { b: e.beta, g: e.gamma }; return; }
+        gx = clamp((e.gamma - base.g) * 2.0, 46);
+        gy = clamp((e.beta - base.b) * 1.2, 34);
+        kick();
+      }, false);
+    }
+
+    function askMotion() {
+      if (typeof DeviceOrientationEvent !== 'undefined' &&
+          typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission().then(function (r) {
+          if (r === 'granted') {
+            startGyro();
+          } else {
+            toast('没拿到陀螺仪权限，去 设置 → Safari → 动作与方向访问');
+          }
+        }).catch(function () {
+          toast('没拿到陀螺仪权限，去 设置 → Safari → 动作与方向访问');
+        });
+      } else {
+        startGyro();
+      }
+    }
+
+    // 第一次触摸时申请（必须在手势里）
+    document.addEventListener('touchstart', function () {
+      askMotion();
+    }, { passive: true });
+
+    // 滚动
     document.addEventListener('scroll', function (e) {
       var t = e.target;
       if (!t || !t.className) { return; }
       if (String(t.className).indexOf('view') < 0) { return; }
-      sy = Math.max(-400, Math.min(400, (t.scrollTop || 0) * 0.12));
+      sc = clamp((t.scrollTop || 0) * 0.16, 34);
       kick();
     }, true);
 
-    var sx0 = 0, sy0 = 0, dragging = false;
+    // 拖动
+    var sx0 = 0, dragging = false;
     document.addEventListener('touchstart', function (e) {
       if (e.touches.length !== 1) { return; }
       dragging = true;
       sx0 = e.touches[0].clientX;
-      sy0 = e.touches[0].clientY;
     }, { passive: true });
 
     document.addEventListener('touchmove', function (e) {
       if (!dragging || e.touches.length !== 1) { return; }
-      tx = Math.max(-16, Math.min(16, (e.touches[0].clientX - sx0) * 0.22));
-      ty = Math.max(-16, Math.min(16, (e.touches[0].clientY - sy0) * 0.22));
+      dy = clamp((e.touches[0].clientX - sx0) * 0.35, 20);
       kick();
     }, { passive: true });
 
     function reset() {
       if (!dragging) { return; }
       dragging = false;
-      tx = 0;
-      ty = 0;
+      dy = 0;
       kick();
     }
     document.addEventListener('touchend', reset, { passive: true });
     document.addEventListener('touchcancel', reset, { passive: true });
-
-    // 移动平板就有景深：用陀螺仪，第一次读数当零点
-    var base = null;
-    function onOrient(e) {
-      if (e.beta == null || e.gamma == null) { return; }
-      if (!base) { base = { b: e.beta, g: e.gamma }; return; }
-      var dg = e.gamma - base.g;
-      var dbta = e.beta - base.b;
-      tx = Math.max(-20, Math.min(20, dg * 0.7));
-      ty = Math.max(-14, Math.min(14, dbta * 0.45));
-      kick();
-    }
-    window.addEventListener('deviceorientation', onOrient, false);
   }
 
   /* ---------------- 启动 ---------------- */
