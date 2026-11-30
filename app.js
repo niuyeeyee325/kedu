@@ -10,7 +10,7 @@
   var DAY = C.DAY;
 
   var STORE = 'kedu.v1';
-  var APP_VERSION = 'v0.12.0';
+  var APP_VERSION = 'v0.12.1';
 
   var DEFAULT_CATS = [
     { id: 'study', name: '网课', color: '#111111' },
@@ -364,47 +364,46 @@
     var R = 126;
     var i;
 
-    // 12 格刻度：像普通钟表
+    // 24 格刻度，每 6 小时一根长的
     var ticks = '';
-    for (i = 0; i < 12; i++) {
-      var d = i * 30;
+    for (i = 0; i < 24; i++) {
+      var d = i * 15;
       var t1 = polar(cx, cy, R + 12, d);
-      var t2 = polar(cx, cy, R + (i % 3 === 0 ? 26 : 19), d);
-      ticks += '<line class="tick' + (i % 3 === 0 ? ' big' : '') + '" x1="' + t1.x.toFixed(1) +
+      var t2 = polar(cx, cy, R + (i % 6 === 0 ? 26 : 19), d);
+      ticks += '<line class="tick' + (i % 6 === 0 ? ' big' : '') + '" x1="' + t1.x.toFixed(1) +
                '" y1="' + t1.y.toFixed(1) + '" x2="' + t2.x.toFixed(1) +
                '" y2="' + t2.y.toFixed(1) + '"/>';
     }
 
+    // 每段记录从自己的开始时刻画到结束，颜色用分类色
     var arcs = '';
     for (i = 0; i < segs.length; i++) {
       var s = segs[i];
-      var parts = arcPieces(s.start, s.end, today);
-      for (var q = 0; q < parts.length; q++) {
-        var pt = parts[q];
-        if (pt.e - pt.s < 0.35) { continue; }
-        var lastOpen = s.open && q === parts.length - 1;
-        arcs += '<path class="arc"' + (lastOpen ? ' id="arcOpen"' : '') +
-                ' d="' + arcD(cx, cy, R, pt.s, pt.e) +
-                '" stroke="' + catOf(s.cat).color + '"/>';
-      }
+      var d1 = (s.start - today) / DAY * 360;
+      var d2 = (s.end - today) / DAY * 360;
+      if (d2 - d1 < 0.25) { continue; }
+      arcs += '<path class="arc"' + (s.open ? ' id="arcOpen"' : '') +
+              ' d="' + arcD(cx, cy, R, d1, d2) +
+              '" stroke="' + catOf(s.cat).color + '"/>';
     }
 
-    // 指针按 12 小时走：15:51 指在 3 点方向
+    // 0 / 6 / 12 / 18
+    var labels = '';
+    var marks = [[0, '0'], [6, '6'], [12, '12'], [18, '18']];
+    for (i = 0; i < 4; i++) {
+      var lp = polar(cx, cy, R + 42, marks[i][0] * 15);
+      labels += '<text class="hlab" x="' + lp.x.toFixed(1) + '" y="' +
+                (lp.y + 3).toFixed(1) + '">' + marks[i][1] + '</text>';
+    }
+
+    // 指针：真实时间在 24 小时里的位置
     var bj = new Date(now + 8 * 3600000);
     var hh = bj.getUTCHours();
     var mi = bj.getUTCMinutes();
     var ss = bj.getUTCSeconds();
-    var degNow = ((hh % 12) * 3600 + mi * 60 + ss) / 43200 * 360;
-    var pin = polar(cx, cy, R - 26, degNow);
-    var pout = polar(cx, cy, R + 30, degNow);
-
-    var labels = '';
-    var marks = [[0, '12'], [3, '3'], [6, '6'], [9, '9']];
-    for (i = 0; i < 4; i++) {
-      var lp = polar(cx, cy, R + 42, marks[i][0] * 30);
-      labels += '<text class="hlab" x="' + lp.x.toFixed(1) + '" y="' +
-                (lp.y + 3).toFixed(1) + '">' + marks[i][1] + '</text>';
-    }
+    var degNow = (hh * 3600 + mi * 60 + ss) / 86400 * 360;
+    var pin = polar(cx, cy, R - 30, degNow);
+    var pout = polar(cx, cy, R + 34, degNow);
 
     var clock = C.pad2(hh) + ':' + C.pad2(mi) + ':' + C.pad2(ss);
     var bjDate = (bj.getUTCMonth() + 1) + '.' + bj.getUTCDate() +
@@ -426,7 +425,7 @@
              '<line class="needle" id="needle" x1="' + pin.x.toFixed(1) + '" y1="' + pin.y.toFixed(1) +
              '" x2="' + pout.x.toFixed(1) + '" y2="' + pout.y.toFixed(1) + '"/>' +
              '<circle class="ndot" id="ndot" cx="' + pout.x.toFixed(1) +
-             '" cy="' + pout.y.toFixed(1) + '" r="4.5"/>' +
+             '" cy="' + pout.y.toFixed(1) + '" r="4"/>' +
            '</svg>' +
            '<div class="dial-mid">' + mid + '</div>';
   }
@@ -446,10 +445,10 @@
       clockEl.textContent = C.pad2(hh) + ':' + C.pad2(mi) + ':' + C.pad2(ss);
     }
 
-    var deg = ((hh % 12) * 3600 + mi * 60 + ss) / 43200 * 360;
+    var deg = (hh * 3600 + mi * 60 + ss) / 86400 * 360;
     var cx = 170, cy = 170, R = 126;
-    var pin = polar(cx, cy, R - 26, deg);
-    var pout = polar(cx, cy, R + 30, deg);
+    var pin = polar(cx, cy, R - 30, deg);
+    var pout = polar(cx, cy, R + 34, deg);
 
     var ln = $('needle');
     if (ln) {
@@ -464,12 +463,12 @@
       dt.setAttribute('cy', pout.y.toFixed(1));
     }
 
+    // 正在记录的那段，弧线跟着指针一起长
     var arc = $('arcOpen');
     if (arc && db.events.length) {
       var lastEv = db.events[db.events.length - 1];
-      var half = today + Math.floor((now - today) / H12) * H12;
-      var from = Math.max(lastEv.t, half);
-      var d1 = (from - half) / H12 * 360;
+      var from = Math.max(lastEv.t, today);
+      var d1 = (from - today) / DAY * 360;
       arc.setAttribute('d', arcD(cx, cy, R, d1, deg));
     }
 
